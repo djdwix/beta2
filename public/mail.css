@@ -301,12 +301,6 @@ body::after {
     border: 1px solid rgba(168, 85, 247, 0.25);
 }
 
-.mail-item .mail-title .badge.plcard {
-    background: rgba(56, 189, 248, 0.15);
-    color: #7dd3fc;
-    border: 1px solid rgba(56, 189, 248, 0.25);
-}
-
 .mail-item .mail-title .badge.premium_boost {
     background: rgba(249, 115, 22, 0.15);
     color: #fdba74;

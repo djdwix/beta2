@@ -198,7 +198,6 @@
             <div class="rule-item"><i class="fas fa-check-circle" style="color:#34d399;"></i> 通行卡密：小时卡100% / 天卡和周卡按剩余时间 / 永久卡60%</div>
             <div class="rule-item"><i class="fas fa-exclamation-triangle" style="color:#f87171;"></i> 转账订单、代付订单、已过期通行卡密 <b>不可退款</b></div>
             <div class="rule-item"><i class="fas fa-exclamation-triangle" style="color:#f87171;"></i> 已退款的订单 <b>不可再次退款</b></div>
-            <div class="rule-item"><i class="fas fa-info-circle" style="color:#38bdf8;"></i> PL支付订单按 <b>当前汇率</b> 换算成积分退款</div>
             <div class="rule-item"><i class="fas fa-envelope" style="color:#38bdf8;"></i> 退款金额超过 <b>100积分</b> 需 <b>邮箱验证</b> + <b>30秒风控审查</b></div>
         </div>
 
@@ -248,7 +247,6 @@
             <div class="refund-preview" id="refundPreview">
                 <div class="preview-title"><i class="fas fa-chart-line"></i> 退款预估</div>
                 <div class="preview-row"><span>预计退款金额</span><span class="amount" id="previewAmount">0.00 积分</span></div>
-                <div class="preview-row" id="previewRateRow" style="display:none;"><span class="reason" id="previewRateInfo" style="font-size:11px;color:#38bdf8;"></span></div>
                 <div class="preview-row"><span class="reason" id="previewReason">等待计算...</span></div>
                 <div class="preview-row" id="previewDetailRow" style="display:none;"><span class="reason" id="previewDetail" style="font-size:11px;"></span></div>
                 <div style="font-size:11px;color:#6ee7b7;margin-top:8px;font-weight:600;"><i class="fas fa-info-circle"></i> 退款将存入您的理财账户</div>
@@ -460,7 +458,7 @@
             var map = {
                 'reset': '重置密码卡', 'point': '普通积分卡', 'premium_point': '高级积分卡',
                 'boost': '积分加成卡', 'cancellation': '注销卡', 'special_point': '特殊积分卡',
-                'makeup': '补签卡', 'gamblers': '赌神积分卡', 'gateway': '通行卡密', 'pl_transfer': 'PL转账'
+                'makeup': '补签卡', 'gamblers': '赌神积分卡', 'gateway': '通行卡密'
             };
             return map[type] || type || '未知商品';
         }
@@ -470,8 +468,7 @@
             return labels[type] || type || '未知';
         }
 
-        function formatPrice(price, method) {
-            if (method === 'pl') return price.toFixed(4) + ' PL';
+        function formatPrice(price) {
             return price.toFixed(2) + ' 积分';
         }
 
@@ -704,23 +701,16 @@
             gatewayCardData = null;
             document.getElementById('gatewayBadge').style.display = 'none';
             var statusInfo = getStatusInfo(order.status);
-            var paymentMethod = order.payment_method || 'points';
             var productType = order.product_type || '';
             var productName = order.product_name || getProductTypeLabel(productType);
-            var isPlPayment = paymentMethod === 'pl';
             document.getElementById('orderTitle').textContent = '订单详情';
             document.getElementById('orderStatusBadge').textContent = statusInfo.label;
             document.getElementById('orderStatusBadge').className = 'status-badge ' + statusInfo.className;
             document.getElementById('odProduct').textContent = productName + (order.quantity > 1 ? ' x' + order.quantity : '');
             document.getElementById('odOrderId').textContent = order.order_id || '-';
             document.getElementById('odAntiFake').textContent = order.anti_fake_code || '-';
-            if (isPlPayment) {
-                document.getElementById('odPrice').textContent = formatPrice(order.product_price || 0, 'pl');
-                document.getElementById('odPayment').textContent = 'PL支付';
-            } else {
-                document.getElementById('odPrice').textContent = formatPrice(order.product_price || 0, 'points');
-                document.getElementById('odPayment').textContent = '积分支付';
-            }
+            document.getElementById('odPrice').textContent = formatPrice(order.product_price || 0, 'points');
+            document.getElementById('odPayment').textContent = '积分支付';
             document.getElementById('odPaidAt').textContent = formatTime(order.paid_at);
             document.getElementById('odCreatedAt').textContent = formatTime(order.created_at);
 
@@ -737,11 +727,7 @@
                 } else { refundReasonRow.style.display = 'none'; }
                 if (order.refund_amount || order.refund_points) {
                     refundAmountRow.style.display = 'flex';
-                    if (isPlPayment) {
-                        document.getElementById('odRefundAmount').textContent = (order.refund_points || 0).toFixed(2) + ' 积分 (原 ' + (order.refund_amount || 0).toFixed(4) + ' PL)';
-                    } else {
-                        document.getElementById('odRefundAmount').textContent = (order.refund_points || order.refund_amount || 0).toFixed(2) + ' 积分';
-                    }
+                    document.getElementById('odRefundAmount').textContent = (order.refund_points || order.refund_amount || 0).toFixed(2) + ' 积分';
                 } else { refundAmountRow.style.display = 'none'; }
             } else {
                 refundStatusRow.style.display = 'none';
@@ -884,10 +870,6 @@
                     var displayPoints = data.refund_points || data.refund_amount || 0;
                     document.getElementById('previewAmount').textContent = displayPoints.toFixed(2) + ' 积分';
                     document.getElementById('previewReason').textContent = data.reason;
-                    if (data.is_pl_payment && data.rate_used) {
-                        document.getElementById('previewRateRow').style.display = 'flex';
-                        document.getElementById('previewRateInfo').textContent = data.refund_amount.toFixed(4) + ' PL × 汇率 ' + data.rate_used.toFixed(4) + ' = ' + displayPoints.toFixed(2) + ' 积分';
-                    } else { document.getElementById('previewRateRow').style.display = 'none'; }
                     if (data.detail) {
                         document.getElementById('previewDetailRow').style.display = 'block';
                         document.getElementById('previewDetail').textContent = data.detail;

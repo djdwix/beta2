@@ -113,8 +113,6 @@
         .oauth-btn svg{width:22px;height:22px;fill:#fff;flex-shrink:0}
         .oauth-btn.github{background:linear-gradient(135deg,#24292e 0%,#1b1f23 100%);box-shadow:0 8px 24px rgba(36,41,46,0.3)}
         .oauth-btn.github:hover:not(:disabled){box-shadow:0 14px 34px rgba(36,41,46,0.45)}
-        .oauth-btn.lolia{background:linear-gradient(135deg,#6a4cff 0%,#4a2fcc 100%);box-shadow:0 8px 24px rgba(106,76,255,0.3)}
-        .oauth-btn.lolia:hover:not(:disabled){box-shadow:0 14px 34px rgba(106,76,255,0.45)}
         .oauth-bind-panel{background:#f6f8fa;border:2px solid #d0d7de;border-radius:24px;padding:24px;margin-bottom:24px;animation:fadeIn 0.5s ease-out}
         .oauth-bind-panel .bind-header{display:flex;align-items:center;gap:16px;margin-bottom:16px}
         .oauth-bind-panel .bind-header img{width:56px;height:56px;border-radius:50%;border:3px solid #24292e;object-fit:cover;background:#fff}
@@ -329,10 +327,6 @@
                     <svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
                     <span>使用 GitHub 登录</span>
                 </button>
-                <button type="button" id="loliaLoginBtn" class="oauth-btn lolia">
-                    <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"/></svg>
-                    <span>使用 Lolia 登录</span>
-                </button>
             </div>
         </div>
     </div>
@@ -372,8 +366,6 @@
         var forgotCodeCountdown = 0;
         var githubConfigured = false;
         var githubPending = false;
-        var loliaConfigured = false;
-        var loliaPending = false;
         var kickedShown = false;
         var oauthBindCodeTimer = null;
         var oauthBindCodeCountdown = 0;
@@ -404,7 +396,6 @@
             var registerTab = document.getElementById('registerTab');
             var sendCodeBtn = document.getElementById('sendCodeBtn');
             var githubLoginBtn = document.getElementById('githubLoginBtn');
-            var loliaLoginBtn = document.getElementById('loliaLoginBtn');
             if (warning) warning.style.display = 'block';
             if (loginForm) { loginForm.style.opacity = '0.5'; loginForm.style.pointerEvents = 'none'; }
             if (registerForm) { registerForm.style.opacity = '0.5'; registerForm.style.pointerEvents = 'none'; }
@@ -414,7 +405,6 @@
             if (loginTab) { loginTab.style.cursor = 'not-allowed'; loginTab.style.opacity = '0.5'; }
             if (registerTab) { registerTab.style.cursor = 'not-allowed'; registerTab.style.opacity = '0.5'; }
             if (githubLoginBtn) { githubLoginBtn.disabled = true; githubLoginBtn.style.opacity = '0.5'; githubLoginBtn.style.cursor = 'not-allowed'; }
-            if (loliaLoginBtn) { loliaLoginBtn.disabled = true; loliaLoginBtn.style.opacity = '0.5'; loliaLoginBtn.style.cursor = 'not-allowed'; }
             var forgotLink = document.getElementById('forgotPasswordLink');
             if (forgotLink) { forgotLink.style.cursor = 'not-allowed'; forgotLink.style.opacity = '0.5'; forgotLink.style.pointerEvents = 'none'; }
         }
@@ -427,7 +417,6 @@
             var registerBtn = document.getElementById('registerBtn');
             var sendCodeBtn = document.getElementById('sendCodeBtn');
             var githubLoginBtn = document.getElementById('githubLoginBtn');
-            var loliaLoginBtn = document.getElementById('loliaLoginBtn');
             if (warning) warning.style.display = 'none';
             if (loginForm) { loginForm.style.opacity = '1'; loginForm.style.pointerEvents = 'auto'; }
             if (registerForm) { registerForm.style.opacity = '1'; registerForm.style.pointerEvents = 'auto'; }
@@ -435,7 +424,6 @@
             if (registerBtn) { registerBtn.disabled = false; registerBtn.textContent = '注册'; registerBtn.style.opacity = '1'; registerBtn.style.cursor = 'pointer'; }
             if (sendCodeBtn) { sendCodeBtn.disabled = false; sendCodeBtn.textContent = '发送验证码'; sendCodeBtn.style.opacity = '1'; sendCodeBtn.style.cursor = 'pointer'; }
             if (githubLoginBtn) { githubLoginBtn.disabled = false; githubLoginBtn.style.opacity = '1'; githubLoginBtn.style.cursor = 'pointer'; }
-            if (loliaLoginBtn) { loliaLoginBtn.disabled = false; loliaLoginBtn.style.opacity = '1'; loliaLoginBtn.style.cursor = 'pointer'; }
             var loginTab = document.getElementById('loginTab');
             var registerTab = document.getElementById('registerTab');
             if (loginTab) { loginTab.style.cursor = 'pointer'; loginTab.style.opacity = '1'; }
@@ -594,27 +582,20 @@
         }
 
         async function checkOAuthPending() {
-            var which = null;
             var pendingData = null;
             try {
                 var gh = await apiRequest('/api/auth/github/pending');
-                if (gh.has_pending) { which = 'github'; pendingData = gh; }
+                if (gh.has_pending) pendingData = gh;
             } catch (e) {}
-            if (!which) {
-                try {
-                    var ll = await apiRequest('/api/lolia/pending');
-                    if (ll.has_pending) { which = 'lolia'; pendingData = ll; }
-                } catch (e) {}
-            }
-            if (!which) return;
-            if (which === 'github') githubPending = true; else loliaPending = true;
+            if (!pendingData) return;
+            githubPending = true;
             document.getElementById('oauthBindPanel').style.display = 'block';
-            var avatar = which === 'github' ? pendingData.github_avatar : pendingData.lolia_avatar;
-            var uname = which === 'github' ? pendingData.github_username : pendingData.lolia_username;
-            var email = which === 'github' ? pendingData.github_email : pendingData.lolia_email;
+            var avatar = pendingData.github_avatar;
+            var uname = pendingData.github_username;
+            var email = pendingData.github_email;
             document.getElementById('oauthBindAvatar').src = avatar || '';
-            document.getElementById('oauthBindUsername').textContent = '@' + (uname || which);
-            document.getElementById('oauthBindSub').textContent = '已授权 ' + (which === 'github' ? 'GitHub' : 'Lolia') + ' 账号，请绑定到本站账号';
+            document.getElementById('oauthBindUsername').textContent = '@' + (uname || 'GitHub');
+            document.getElementById('oauthBindSub').textContent = '已授权 GitHub 账号，请绑定到本站账号';
             var regEmail = document.getElementById('oauthBindRegEmail');
             if (email && !regEmail.value) regEmail.value = email;
             document.querySelector('.tab-buttons').style.display = 'none';
@@ -629,7 +610,7 @@
                 msg.textContent = '绑定中...'; msg.className = 'message info';
                 this.disabled = true;
                 try {
-                    var url = which === 'github' ? '/api/auth/github/login-existing' : '/api/lolia/login-existing';
+                    var url = '/api/auth/github/login-existing';
                     var r = await apiRequest(url, { method: 'POST', body: JSON.stringify({ username: u, password: p }) });
                     msg.textContent = r.message || '绑定成功，正在跳转...';
                     msg.className = 'message success';
@@ -701,7 +682,7 @@
                 msg.textContent = '注册中...'; msg.className = 'message info';
                 this.disabled = true;
                 try {
-                    var url = which === 'github' ? '/api/auth/github/register' : '/api/lolia/register';
+                    var url = '/api/auth/github/register';
                     var r = await apiRequest(url, { method: 'POST', body: JSON.stringify({ username: u, email: e, password: p, qq_number: q, verification_code: code }) });
                     msg.textContent = r.message || '注册成功，正在跳转...';
                     msg.className = 'message success';
@@ -720,12 +701,7 @@
                 githubConfigured = gh.configured;
                 if (!githubConfigured) document.getElementById('githubLoginBtn').style.display = 'none';
             } catch (e) { document.getElementById('githubLoginBtn').style.display = 'none'; }
-            try {
-                var ll = await apiRequest('/api/lolia/status');
-                loliaConfigured = ll.configured;
-                if (!loliaConfigured) document.getElementById('loliaLoginBtn').style.display = 'none';
-            } catch (e) { document.getElementById('loliaLoginBtn').style.display = 'none'; }
-            if (document.getElementById('githubLoginBtn').style.display === 'none' && document.getElementById('loliaLoginBtn').style.display === 'none') {
+            if (document.getElementById('githubLoginBtn').style.display === 'none') {
                 document.getElementById('oauthSection').style.display = 'none';
             }
         }
@@ -826,13 +802,7 @@
                     this.disabled = false;
                     return;
                 }
-                setTimeout(async function() {
-                    try {
-                        var splashStatus = await apiRequest('/api/user/splash-status');
-                        if (splashStatus.should_show) window.location.href = '/splash.html';
-                        else window.location.href = '/';
-                    } catch (e) { window.location.href = '/'; }
-                }, 500);
+                setTimeout(function() { window.location.href = '/'; }, 500);
             } catch (error) {
                 msg.textContent = error.message || '登录失败';
                 msg.className = 'message error';
@@ -867,13 +837,7 @@
                 });
                 msg.textContent = response.message || '注册成功，正在跳转...';
                 msg.className = 'message success';
-                setTimeout(async function() {
-                    try {
-                        var splashStatus = await apiRequest('/api/user/splash-status');
-                        if (splashStatus.should_show) window.location.href = '/splash.html';
-                        else window.location.href = '/';
-                    } catch (e) { window.location.href = '/'; }
-                }, 800);
+                setTimeout(function() { window.location.href = '/'; }, 800);
             } catch (error) {
                 msg.textContent = error.message || '注册失败';
                 msg.className = 'message error';
@@ -884,11 +848,6 @@
         document.getElementById('githubLoginBtn').addEventListener('click', function() {
             if (!cookieEnabled) { showToastMessage('⚠️ 请先启用 Cookie', 'error'); return; }
             window.location.href = '/api/auth/github/login';
-        });
-
-        document.getElementById('loliaLoginBtn').addEventListener('click', function() {
-            if (!cookieEnabled) { showToastMessage('⚠️ 请先启用 Cookie', 'error'); return; }
-            window.location.href = '/api/lolia/login';
         });
 
         document.getElementById('oauthBindLoginTab').addEventListener('click', function() {
@@ -1047,7 +1006,7 @@
             handleCookieEnabled();
             fetchCsrfToken().catch(function(e) { console.warn('CSRF pre-fetch failed:', e); });
             await checkOAuthPending();
-            if (!githubPending && !loliaPending) {
+            if (!githubPending) {
                 await checkOAuthStatus();
                 await checkAuthAndRedirect();
             }

@@ -971,7 +971,7 @@
 <body>
     <div class="container">
         <h1><i class="fas fa-id-card"></i> 身份认证</h1>
-        <p class="subtitle">上传身份证照片自动识别信息，完成认证可获得PL和优惠券奖励</p>
+        <p class="subtitle">上传身份证照片自动识别信息，完成认证可获得优惠券奖励</p>
 
         <div id="loadingOverlay" class="loading-overlay">
             <div class="spinner"></div>
@@ -1085,7 +1085,7 @@
                 <button type="submit" id="verifyBtn" class="btn" disabled><i class="fas fa-check-circle"></i> 提交认证</button>
 
                 <div class="reward-badge">
-                    <p><i class="fas fa-gift"></i> 完成认证可获得PL奖励 + 2张随机优惠券</p>
+                    <p><i class="fas fa-gift"></i> 完成认证可获得 2 张随机优惠券</p>
                 </div>
             </form>
 
@@ -1361,7 +1361,7 @@
                     <div class="status-message">认证时间：${data?.verified_at || '未知'}</div>
                     <div class="status-message">姓名：${data?.real_name || '未知'}</div>
                     <div class="status-message">证件号：${data?.id_number_masked || '未知'}</div>
-                    <div class="status-message" style="margin-top:10px;color:#6ee7b7;"><i class="fas fa-gift"></i> 已获得PL和优惠券奖励</div>
+                    <div class="status-message" style="margin-top:10px;color:#6ee7b7;"><i class="fas fa-gift"></i> 已获得优惠券奖励</div>
                 `;
             } else {
                 statusCard.className = 'status-card not-verified';
@@ -1370,7 +1370,7 @@
                     <div class="status-icon"><i class="fas fa-exclamation-triangle"></i></div>
                     <div class="status-title">未认证</div>
                     <div class="status-message">请完成身份认证后使用完整功能</div>
-                    <div class="status-message" style="margin-top:10px;color:#fcd34d;"><i class="fas fa-gift"></i> 认证后可获得PL和2张优惠券</div>
+                    <div class="status-message" style="margin-top:10px;color:#fcd34d;"><i class="fas fa-gift"></i> 认证后可获得2张优惠券</div>
                 `;
             }
             statusCard.style.display = 'block';
@@ -2172,7 +2172,6 @@
                         <div style="font-weight:800;margin-bottom:10px;">✅ ${response.message}</div>
                         <div class="info-row"><span class="label">使用姓名</span><span class="value">${response.real_name}</span></div>
                         <div class="info-row"><span class="label">证件号</span><span class="value">${response.id_number_masked}</span></div>
-                        <div class="info-row"><span class="label">PL奖励</span><span class="value">${response.pl_reward.toFixed(4)} PL</span></div>
                         <div class="info-row"><span class="label">剩余可用</span><span class="value ${response.stats.available < 5 ? 'warning' : ''}">${response.stats.available} 张</span></div>
                         <div class="info-row"><span class="label">身份证总数</span><span class="value">${response.stats.unique_total || response.stats.total} 张</span></div>
                         ${response.all_used ? '<div style="margin-top:10px;color:#fbbf24;font-weight:700;">⚠️ 所有身份证已使用完毕，快速认证已禁用</div>' : ''}

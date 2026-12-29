@@ -49,8 +49,6 @@
         .order-info .label{color:#8892b0;flex-shrink:0;font-weight:500}
         .order-info .value{color:#e6f1ff;font-weight:600;text-align:right;word-break:break-all}
         .order-info .value.price{color:#f7c948;font-weight:700;font-size:18px;letter-spacing:0.3px}
-        .order-info .value.pl-price{color:#7c8cff;font-weight:700;font-size:16px}
-        .order-info .value.transfer-info{color:#4ade80;font-weight:600;font-size:13px}
         .order-info .value.original{color:#8892b0;text-decoration:line-through;font-size:14px}
         .order-info .value.discount{color:#4ade80;font-weight:600}
         .order-info .value.final{color:#4ade80;font-weight:700;font-size:18px}
@@ -87,9 +85,7 @@
         .coupon-type-badge.product{background:rgba(167,139,250,0.2);color:#a78bfa}
         .coupon-type-badge.full{background:rgba(124,140,255,0.2);color:#7c8cff}
         .coupon-type-badge.unconditional{background:rgba(247,201,72,0.2);color:#f7c948}
-        .coupon-type-badge.pl_discount{background:rgba(74,222,128,0.2);color:#4ade80}
         .coupon-type-label{font-size:10px;color:#8892b0;margin-left:4px}
-        .value-pl{color:#7c8cff;font-weight:700}
         .multi-code{font-size:12px;color:#8892b0;margin-top:4px}
         .password-section{margin-bottom:20px}
         .password-section label{display:block;font-size:12px;color:#8892b0;margin-bottom:8px;font-weight:600}
@@ -110,8 +106,6 @@
         .pay-btn:active:not(:disabled){transform:translateY(0)}
         .pay-btn:disabled{opacity:0.5;cursor:not-allowed;box-shadow:none}
         .pay-btn.loading{opacity:0.7}
-        .pay-btn.transfer-btn{background:linear-gradient(135deg,#4ade80,#22d3ee);color:#0a0d1a;box-shadow:0 8px 24px rgba(74,222,128,0.3)}
-        .pay-btn.transfer-btn:hover:not(:disabled){box-shadow:0 14px 34px rgba(74,222,128,0.45)}
         .pay-btn.daifu-btn{background:linear-gradient(135deg,#f7c948,#f39c12);color:#0a0d1a;box-shadow:0 8px 24px rgba(247,201,72,0.3)}
         .pay-btn.daifu-btn:hover:not(:disabled){box-shadow:0 14px 34px rgba(247,201,72,0.45)}
         .status-msg{text-align:center;margin-top:16px;font-size:13px;padding:14px 18px;border-radius:18px;display:none;backdrop-filter:blur(8px);font-weight:600;line-height:1.5}
@@ -216,8 +210,6 @@
             <div class="row"><span class="label">商品</span><span class="value" id="productName">-</span></div>
             <div class="row"><span class="label">支付方式</span><span class="value" id="paymentMethod">-</span></div>
             <div class="row" id="pointsPriceRow"><span class="label">积分价格</span><span class="value price" id="pointsPrice">-</span></div>
-            <div class="row" id="plPriceRow" style="display:none;"><span class="label">PL价格</span><span class="value pl-price" id="plPrice">-</span></div>
-            <div class="row" id="transferInfoRow" style="display:none;"><span class="label">转账信息</span><span class="value transfer-info" id="transferInfo">-</span></div>
             <div class="row" id="originalPriceRow" style="display:none;"><span class="label">原价</span><span class="value original" id="originalPriceDisplay">-</span></div>
             <div class="row" id="discountRow" style="display:none;"><span class="label">优惠减免</span><span class="value discount" id="discountDisplay">-</span></div>
             <div class="row" id="finalPriceRow" style="display:none;"><span class="label">实付金额</span><span class="value final" id="finalPriceDisplay">-</span></div>
@@ -420,11 +412,8 @@
             hasPassword = false,
             remainingInterval = null,
             availableCoupons = [],
-            selectedCoupons = [],
-            orderType = null;
+            selectedCoupons = [];
         var usedCouponTypes = new Set();
-        var currentRate = 0;
-        var orderPlPrice = 0;
         var orderPointsPrice = 0;
         var pendingPayCallback = null;
         var currentCaptchaId = '';
@@ -468,7 +457,6 @@
             'makeup': 'makeup_code',
             'gamblers': 'gamblers_code',
             'box': 'box_code',
-            'plcard': 'plcard_code',
             'premium_boost': 'premium_boost_code'
         };
 
@@ -512,13 +500,6 @@
             var r = Math.floor(n / 60000),
                 o = Math.floor((n % 60000) / 1000);
             return r + '分 ' + o + '秒';
-        }
-
-        function isPlPayment() {
-            if (!orderData) return false;
-            if (orderData.payment_method === 'pl') return true;
-            if (orderType === 'pl_transfer') return true;
-            return false;
         }
 
         function getOrderProductIdForMatch() {
@@ -610,7 +591,6 @@
             if (e === 'full_reduction') return '<span class="coupon-type-badge full">满减</span>';
             if (e === 'unconditional') return '<span class="coupon-type-badge unconditional">无门槛</span>';
             if (e === 'product_specific') return '<span class="coupon-type-badge product">指定商品</span>';
-            if (e === 'pl_discount') return '<span class="coupon-type-badge pl_discount">PL立减</span>';
             return '';
         }
 
@@ -618,7 +598,6 @@
             if (e.type === 'full_reduction') return '满' + e.threshold + '减' + e.discount;
             if (e.type === 'unconditional') return '无门槛减' + e.discount;
             if (e.type === 'product_specific') return '指定商品(' + (e.product_id || '') + ')减' + e.discount;
-            if (e.type === 'pl_discount') return 'PL立减' + e.discount + 'PL';
             return '';
         }
 
@@ -626,7 +605,6 @@
             if (e === 'full_reduction') return '满减券';
             if (e === 'unconditional') return '无门槛券';
             if (e === 'product_specific') return '指定商品券';
-            if (e === 'pl_discount') return 'PL立减金';
             return e;
         }
 
@@ -666,21 +644,12 @@
 
         function calculateDiscountDetails() {
             var pointsPrice = orderData ? (orderData.points_price || orderData.product_price) : 0;
-            var isPl = isPlPayment();
-            var totalDiscountPl = 0;
             var totalDiscountPoints = 0;
-            var currentPlPrice = orderPlPrice;
             var currentPointsPrice = pointsPrice;
             var usedCoupons = [];
             var matchId = getOrderProductIdForMatch();
             selectedCoupons.forEach(function(c) {
-                if (c.type === 'pl_discount') {
-                    if (isPl && currentPlPrice > c.discount) {
-                        totalDiscountPl += c.discount;
-                        currentPlPrice -= c.discount;
-                        usedCoupons.push(c);
-                    }
-                } else if (c.type === 'full_reduction') {
+                if (c.type === 'full_reduction') {
                     if (currentPointsPrice >= c.threshold) {
                         var d = Math.min(c.discount, currentPointsPrice);
                         totalDiscountPoints += d;
@@ -702,38 +671,25 @@
                     }
                 }
             });
-            if (isPl) {
-                var pointsInPl = totalDiscountPoints / (currentRate || 1);
-                var totalPlDiscount = totalDiscountPl + pointsInPl;
-                var finalPl = Math.max(0, orderPlPrice - totalPlDiscount);
-                return { totalDiscountPl: totalPlDiscount, totalDiscountPoints: totalDiscountPoints, finalPricePl: finalPl, finalPricePoints: finalPl * (currentRate || 1), isPl: true, usedCoupons: usedCoupons };
-            } else {
-                var plInPoints = totalDiscountPl * (currentRate || 1);
-                var totalPointsDiscount = totalDiscountPoints + plInPoints;
-                var finalPoints = Math.max(0, pointsPrice - totalPointsDiscount);
-                return { totalDiscountPl: totalDiscountPl, totalDiscountPoints: totalDiscountPoints, finalPricePl: finalPoints / (currentRate || 1), finalPricePoints: finalPoints, isPl: false, usedCoupons: usedCoupons };
-            }
+            var finalPoints = Math.max(0, pointsPrice - totalDiscountPoints);
+            return { totalDiscountPoints: totalDiscountPoints, finalPricePoints: finalPoints, usedCoupons: usedCoupons };
         }
 
         function updateTotalDiscount() {
             var details = calculateDiscountDetails();
-            var discountText = '已优惠: ';
-            if (details.isPl) { discountText += details.totalDiscountPl.toFixed(4) + ' PL'; } else { discountText += details.totalDiscountPoints.toFixed(1) + ' 积分'; }
-            document.getElementById('totalCouponDiscount').textContent = discountText;
+            document.getElementById('totalCouponDiscount').textContent = '已优惠: ' + details.totalDiscountPoints.toFixed(1) + ' 积分';
             return details;
         }
 
         function updateCouponSelect() {
             var select = document.getElementById('couponSelect');
             var usedIds = selectedCoupons.map(function(c) { return c.id; });
-            var isPl = isPlPayment();
             var matchId = getOrderProductIdForMatch();
             var productId = orderData ? orderData.product_id : '';
             var productType = orderData ? orderData.product_type : '';
             var available = availableCoupons.filter(function(c) {
                 if (usedIds.indexOf(c.id) !== -1) return false;
                 if (usedCouponTypes.has(c.type)) return false;
-                if (c.type === 'pl_discount') { if (!isPl) return false; if (orderPlPrice <= c.discount) return false; }
                 if (c.type === 'full_reduction') { var pointsPrice = orderData ? orderData.points_price || orderData.product_price : 0; if (pointsPrice < c.threshold) return false; }
                 if (c.type === 'product_specific') {
                     var couponProductId = c.product_id || '';
@@ -764,65 +720,32 @@
             if (!orderData) return;
             var details = calculateDiscountDetails();
             var pointsPrice = orderData.points_price || orderData.product_price;
-            var isPl = isPlPayment();
             var pointsPriceEl = document.getElementById('pointsPrice');
-            var plPriceEl = document.getElementById('plPrice');
-            if (isPl) {
-                if (pointsPriceEl) pointsPriceEl.textContent = '⭐ ' + pointsPrice.toFixed(1) + ' 积分';
-                if (plPriceEl) {
-                    var displayPl = details.finalPricePl.toFixed(4) + ' PL';
-                    if (currentRate > 0) { displayPl += ' (汇率 1积分 ' + currentRate.toFixed(4) + ' PL)'; }
-                    plPriceEl.textContent = ' ' + displayPl;
-                    document.getElementById('plPriceRow').style.display = 'flex';
-                    document.getElementById('pointsPriceRow').style.display = 'flex';
-                }
-            } else {
-                if (pointsPriceEl) pointsPriceEl.textContent = '⭐ ' + details.finalPricePoints.toFixed(1) + ' 积分';
-                document.getElementById('plPriceRow').style.display = 'none';
-                document.getElementById('pointsPriceRow').style.display = 'flex';
-            }
+            if (pointsPriceEl) pointsPriceEl.textContent = '⭐ ' + details.finalPricePoints.toFixed(1) + ' 积分';
+            document.getElementById('pointsPriceRow').style.display = 'flex';
             var originalRow = document.getElementById('originalPriceRow');
             var discountRow = document.getElementById('discountRow');
             var finalRow = document.getElementById('finalPriceRow');
             var originalDisplay = document.getElementById('originalPriceDisplay');
             var discountDisplay = document.getElementById('discountDisplay');
             var finalDisplay = document.getElementById('finalPriceDisplay');
-            var hasDiscount = (details.totalDiscountPl > 0.0001 || details.totalDiscountPoints > 0.001);
-            if (isPl) {
-                var originalPl = orderData.original_price ? orderData.original_price / (currentRate || 1) : orderPlPrice + details.totalDiscountPl;
-                if (hasDiscount) {
-                    originalRow.style.display = 'flex';
-                    originalDisplay.textContent = '💎 ' + originalPl.toFixed(4) + ' PL';
-                    discountRow.style.display = 'flex';
-                    discountDisplay.textContent = '-💎 ' + details.totalDiscountPl.toFixed(4) + ' PL (优惠券)';
-                    finalRow.style.display = 'flex';
-                    finalDisplay.textContent = '💎 ' + details.finalPricePl.toFixed(4) + ' PL';
-                    finalDisplay.className = 'value-pl';
-                } else {
-                    originalRow.style.display = 'none';
-                    discountRow.style.display = 'none';
-                    finalRow.style.display = 'none';
-                }
+            var hasDiscount = details.totalDiscountPoints > 0.001;
+            if (hasDiscount) {
+                originalRow.style.display = 'flex';
+                originalDisplay.textContent = '⭐ ' + (orderData.original_price || pointsPrice).toFixed(1) + ' 积分';
+                discountRow.style.display = 'flex';
+                discountDisplay.textContent = '-⭐ ' + details.totalDiscountPoints.toFixed(1) + ' 积分 (优惠券)';
+                finalRow.style.display = 'flex';
+                finalDisplay.textContent = '⭐ ' + details.finalPricePoints.toFixed(1) + ' 积分';
+                finalDisplay.className = 'value';
             } else {
-                if (hasDiscount) {
-                    originalRow.style.display = 'flex';
-                    originalDisplay.textContent = '⭐ ' + (orderData.original_price || pointsPrice).toFixed(1) + ' 积分';
-                    discountRow.style.display = 'flex';
-                    discountDisplay.textContent = '-⭐ ' + details.totalDiscountPoints.toFixed(1) + ' 积分 (优惠券)';
-                    finalRow.style.display = 'flex';
-                    finalDisplay.textContent = '⭐ ' + details.finalPricePoints.toFixed(1) + ' 积分';
-                    finalDisplay.className = 'value';
-                } else {
-                    originalRow.style.display = 'none';
-                    discountRow.style.display = 'none';
-                    finalRow.style.display = 'none';
-                }
+                originalRow.style.display = 'none';
+                discountRow.style.display = 'none';
+                finalRow.style.display = 'none';
             }
             var totalDiscountEl = document.getElementById('totalCouponDiscount');
             if (totalDiscountEl) {
-                var discountText = '已优惠: ';
-                if (isPl) { discountText += details.totalDiscountPl.toFixed(4) + ' PL'; } else { discountText += details.totalDiscountPoints.toFixed(1) + ' 积分'; }
-                totalDiscountEl.textContent = discountText;
+                totalDiscountEl.textContent = '已优惠: ' + details.totalDiscountPoints.toFixed(1) + ' 积分';
             }
         }
 
@@ -941,9 +864,7 @@
                     showStatus('订单不存在或已被清理', 'error');
                     return;
                 }
-                orderType = orderData.order_type || 'mall';
                 hasPassword = t.has_pay_password === true;
-                currentRate = t.current_rate || 0.07;
                 isDaifu = orderData.is_daifu || false;
                 daifuOwner = orderData.owner || orderData.username || '';
                 availablePoints = t.total_available_points || 0;
@@ -1035,7 +956,6 @@
                 var resetSection = document.getElementById('resetPasswordSection');
                 if (hasPassword) { resetSection.style.display = 'block'; } else { resetSection.style.display = 'none'; }
                 orderPointsPrice = orderData.points_price || orderData.product_price;
-                if (isPlPayment()) { orderPlPrice = orderData.product_price; } else { orderPlPrice = orderPointsPrice / (currentRate || 1); }
                 usedCouponTypes = new Set();
                 if (orderData.used_coupon_ids) {
                     for (var i = 0; i < orderData.used_coupon_ids.length; i++) {
@@ -1045,55 +965,29 @@
                     }
                 }
                 document.getElementById('orderIdDisplay').textContent = '订单号: ' + orderData.order_id;
-                if (orderType === 'pl_transfer') {
-                    document.getElementById('productName').textContent = 'PL转账';
-                    document.getElementById('paymentMethod').textContent = 'PL支付';
-                    document.getElementById('pointsPriceRow').style.display = 'none';
-                    document.getElementById('plPriceRow').style.display = 'flex';
-                    document.getElementById('plPrice').textContent = ' ' + orderData.product_price.toFixed(4) + ' PL';
-                    document.getElementById('transferInfoRow').style.display = 'flex';
-                    document.getElementById('transferInfo').textContent = '转到: ' + (orderData.transfer_target || '');
-                    document.getElementById('productNumberDisplay').textContent = '转账订单';
-                    document.getElementById('payBtn').textContent = ' 确认转账';
-                    document.getElementById('payBtn').className = 'pay-btn transfer-btn';
-                    document.getElementById('payBtn').dataset.payType = 'pl_transfer';
-                    document.getElementById('couponSection').style.display = 'block';
-                    orderPlPrice = orderData.product_price;
+                document.getElementById('productName').textContent = orderData.product_name;
+                document.getElementById('productNumberDisplay').textContent = '商品编号: ' + (orderData.product_number || '未分配');
+                document.getElementById('paymentMethod').textContent = '积分支付';
+                document.getElementById('pointsPriceRow').style.display = 'flex';
+                document.getElementById('pointsPrice').textContent = '⭐ ' + orderPointsPrice.toFixed(1) + ' 积分';
+                if (isDaifu && orderData.daifu_status !== 'paid' && currentUsername !== daifuOwner) {
+                    document.getElementById('payBtn').textContent = '🤝 代付';
+                    document.getElementById('payBtn').className = 'pay-btn daifu-btn';
+                    document.getElementById('payBtn').dataset.payType = 'mall';
+                } else if (isDaifu && orderData.daifu_status !== 'paid' && currentUsername === daifuOwner) {
+                    document.getElementById('payBtn').textContent = '🚫 请让朋友扫码支付';
+                    document.getElementById('payBtn').className = 'pay-btn';
+                    document.getElementById('payBtn').disabled = true;
+                    document.getElementById('payBtn').style.opacity = '0.5';
+                    document.getElementById('payBtn').style.cursor = 'not-allowed';
+                } else if (isDaifu && orderData.daifu_status === 'paid') {
+                    document.getElementById('payBtn').style.display = 'none';
                 } else {
-                    document.getElementById('productName').textContent = orderData.product_name;
-                    document.getElementById('productNumberDisplay').textContent = '商品编号: ' + (orderData.product_number || '未分配');
-                    var r = orderData.payment_method === 'points' ? '积分支付' : 'PL支付';
-                    document.getElementById('paymentMethod').textContent = r;
-                    if (isPlPayment()) {
-                        document.getElementById('plPriceRow').style.display = 'flex';
-                        document.getElementById('pointsPriceRow').style.display = 'flex';
-                        document.getElementById('plPrice').textContent = ' ' + orderPlPrice.toFixed(4) + ' PL (汇率 1积分 ' + currentRate.toFixed(4) + ' PL)';
-                        document.getElementById('pointsPrice').textContent = '⭐ ' + orderPointsPrice.toFixed(1) + ' 积分';
-                    } else {
-                        document.getElementById('plPriceRow').style.display = 'none';
-                        document.getElementById('pointsPriceRow').style.display = 'flex';
-                        document.getElementById('pointsPrice').textContent = '⭐ ' + orderPointsPrice.toFixed(1) + ' 积分';
-                    }
-                    if (isDaifu && orderData.daifu_status !== 'paid' && currentUsername !== daifuOwner) {
-                        document.getElementById('payBtn').textContent = '🤝 代付';
-                        document.getElementById('payBtn').className = 'pay-btn daifu-btn';
-                        document.getElementById('payBtn').dataset.payType = 'mall';
-                    } else if (isDaifu && orderData.daifu_status !== 'paid' && currentUsername === daifuOwner) {
-                        document.getElementById('payBtn').textContent = '🚫 请让朋友扫码支付';
-                        document.getElementById('payBtn').className = 'pay-btn';
-                        document.getElementById('payBtn').disabled = true;
-                        document.getElementById('payBtn').style.opacity = '0.5';
-                        document.getElementById('payBtn').style.cursor = 'not-allowed';
-                    } else if (isDaifu && orderData.daifu_status === 'paid') {
-                        document.getElementById('payBtn').style.display = 'none';
-                    } else {
-                        document.getElementById('payBtn').textContent = ' 确认支付';
-                        document.getElementById('payBtn').className = 'pay-btn';
-                        document.getElementById('payBtn').dataset.payType = 'mall';
-                    }
-                    document.getElementById('transferInfoRow').style.display = 'none';
-                    if (!isDaifu || (isDaifu && orderData.daifu_status !== 'paid')) { document.getElementById('couponSection').style.display = 'block'; } else { document.getElementById('couponSection').style.display = 'none'; }
+                    document.getElementById('payBtn').textContent = ' 确认支付';
+                    document.getElementById('payBtn').className = 'pay-btn';
+                    document.getElementById('payBtn').dataset.payType = 'mall';
                 }
+                if (!isDaifu || (isDaifu && orderData.daifu_status !== 'paid')) { document.getElementById('couponSection').style.display = 'block'; } else { document.getElementById('couponSection').style.display = 'none'; }
                 document.getElementById('createdAt').textContent = formatTime(orderData.created_at);
                 document.getElementById('antiFakeCode').textContent = orderData.anti_fake_code || Math.floor(100000 + Math.random() * 900000).toString();
                 var now = Date.now(),
@@ -1264,10 +1158,6 @@
             if (selectedCoupons.some(function(c) { return c.id === id; })) { showStatus('该优惠券已添加', 'info'); return; }
             if (usedCouponTypes.has(coupon.type)) { showStatus('该类型优惠券已使用，每种类型限用1张', 'info'); return; }
             if (selectedCoupons.length >= 5) { showStatus('最多同时使用5张优惠券', 'info'); return; }
-            if (coupon.type === 'pl_discount') {
-                if (!isPlPayment()) { showStatus('PL立减金仅限PL支付时使用', 'info'); return; }
-                if (orderPlPrice <= coupon.discount) { showStatus('订单PL金额(' + orderPlPrice.toFixed(4) + 'PL)需大于立减金(' + coupon.discount + 'PL)', 'info'); return; }
-            }
             if (coupon.type === 'full_reduction') {
                 var pointsPrice = orderData ? orderData.points_price || orderData.product_price : 0;
                 if (pointsPrice < coupon.threshold) { showStatus('订单金额(' + pointsPrice + '积分)需大于门槛(' + coupon.threshold + '积分)', 'info'); return; }
@@ -1545,10 +1435,6 @@
                     }
                     document.getElementById('payPassword').value = '';
                     if (remainingInterval) clearInterval(remainingInterval);
-                    if (payType === 'pl_transfer') {
-                        document.getElementById('productName').textContent = ' PL转账完成';
-                        document.getElementById('payBtn').style.display = 'none';
-                    }
                     if (n.is_daifu) { document.getElementById('daifuNotice').style.display = 'none'; }
                     currentCaptchaId = '';
                     document.getElementById('confirmCaptchaBtn').disabled = false;
@@ -1576,10 +1462,7 @@
                 }
             } finally {
                 btn.disabled = false;
-                if (btn.dataset.payType === 'pl_transfer') {
-                    btn.innerHTML = ' 确认转账';
-                    btn.className = 'pay-btn transfer-btn';
-                } else if (isDaifu && currentUsername !== daifuOwner) {
+                if (isDaifu && currentUsername !== daifuOwner) {
                     btn.innerHTML = '🤝 代付';
                     btn.className = 'pay-btn daifu-btn';
                 } else {
@@ -1617,10 +1500,7 @@
                 pendingPayCallback = null; }
             var btn = document.getElementById('payBtn');
             btn.disabled = false;
-            if (btn.dataset.payType === 'pl_transfer') {
-                btn.innerHTML = ' 确认转账';
-                btn.className = 'pay-btn transfer-btn';
-            } else if (isDaifu && currentUsername !== daifuOwner) {
+            if (isDaifu && currentUsername !== daifuOwner) {
                 btn.innerHTML = '🤝 代付';
                 btn.className = 'pay-btn daifu-btn';
             } else {
@@ -1637,10 +1517,7 @@
                     pendingPayCallback = null; }
                 var btn = document.getElementById('payBtn');
                 btn.disabled = false;
-                if (btn.dataset.payType === 'pl_transfer') {
-                    btn.innerHTML = ' 确认转账';
-                    btn.className = 'pay-btn transfer-btn';
-                } else if (isDaifu && currentUsername !== daifuOwner) {
+                if (isDaifu && currentUsername !== daifuOwner) {
                     btn.innerHTML = '🤝 代付';
                     btn.className = 'pay-btn daifu-btn';
                 } else {

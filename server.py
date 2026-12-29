@@ -99,18 +99,6 @@ if not GITHUB_REDIRECT_URI:
 log.info(f"Server base URL: {SERVER_BASE_URL}")
 log.info(f"GitHub OAuth redirect URI: {GITHUB_REDIRECT_URI}")
 
-LOLIA_CLIENT_ID = os.getenv('LOLIA_CLIENT_ID', '')
-LOLIA_CLIENT_SECRET = os.getenv('LOLIA_CLIENT_SECRET', '')
-LOLIA_REDIRECT_URI = os.getenv('LOLIA_REDIRECT_URI', '')
-LOLIA_AUTHORIZE_URL = 'https://dash.lolia.link/oauth/authorize'
-LOLIA_TOKEN_URL = 'https://api.lolia.link/api/v1/oauth2/token'
-LOLIA_USERINFO_URL = 'https://api.lolia.link/api/v1/user/info'
-
-if not LOLIA_REDIRECT_URI:
-    LOLIA_REDIRECT_URI = f'{SERVER_BASE_URL}/api/lolia/callback'
-
-log.info(f"Lolia OAuth redirect URI: {LOLIA_REDIRECT_URI}")
-
 def detect_server_base_url():
     env_url = os.getenv('SITE_BASE_URL', '').strip()
     if env_url:
@@ -385,7 +373,6 @@ RATE_LIMITS = {
     'generate_phone': '30 per minute',
     'exchange_cdk': '8 per minute',
     'attendance': '2 per minute',
-    'transfer_pl': '5 per minute',
     'reset_password': '3 per minute',
     'verify_identity': '3 per minute',
     'order_create': '20 per minute',
@@ -511,7 +498,6 @@ SPECIAL_POINT_CODES_FILE = os.path.join(DATA_DIR, 'special_point_codes.enc')
 MAKEUP_CODES_FILE = os.path.join(DATA_DIR, 'makeup_codes.enc')
 GAMBLERS_CODES_FILE = os.path.join(DATA_DIR, 'gamblers_codes.enc')
 BOX_CODES_FILE = os.path.join(DATA_DIR, 'box_codes.enc')
-PLCARD_CODES_FILE = os.path.join(DATA_DIR, 'plcard_codes.enc')
 PREMIUM_BOOST_CODES_FILE = os.path.join(DATA_DIR, 'premium_boost_codes.enc')
 USER_BOOSTS_FILE = os.path.join(DATA_DIR, 'user_boosts.enc')
 IDENTITY_VERIFICATIONS_FILE = os.path.join(DATA_DIR, 'identity_verifications.enc')
@@ -519,9 +505,6 @@ RESTRICTED_USERS_FILE = os.path.join(DATA_DIR, 'restricted_users.enc')
 CDK_PACKAGES_FILE = os.path.join(DATA_DIR, 'cdk_packages.enc')
 USER_CDK_RECORDS_FILE = os.path.join(DATA_DIR, 'user_cdk_records.enc')
 ANNOUNCEMENTS_FILE = os.path.join(DATA_DIR, 'announcements.enc')
-PL_EXCHANGE_FILE = os.path.join(DATA_DIR, 'pl_exchange.enc')
-PL_RATE_FILE = os.path.join(DATA_DIR, 'pl_rate.enc')
-USER_PL_FILE = os.path.join(DATA_DIR, 'user_pl.enc')
 SYSTEM_POINTS_FILE = os.path.join(DATA_DIR, 'system_points.enc')
 GATEWAY_CARDS_FILE = os.path.join(DATA_DIR, 'gateway_cards.enc')
 ORDERS_FILE = os.path.join(DATA_DIR, 'orders.enc')
@@ -532,7 +515,6 @@ USER_CODE_LIMITS_FILE = os.path.join(DATA_DIR, 'user_code_limits.enc')
 COUPONS_FILE = os.path.join(DATA_DIR, 'coupons.enc')
 USER_COUPONS_FILE = os.path.join(DATA_DIR, 'user_coupons.enc')
 COUPON_GRANTS_FILE = os.path.join(DATA_DIR, 'coupon_grants.enc')
-PL_TRANSFERS_FILE = os.path.join(DATA_DIR, 'pl_transfers.enc')
 MAIL_ATTACHMENTS_FILE = os.path.join(DATA_DIR, 'mail_attachments.enc')
 MAIL_READ_RECEIPTS_FILE = os.path.join(DATA_DIR, 'mail_read_receipts.enc')
 POOL_RECORDS_FILE = os.path.join(DATA_DIR, 'pool_records.enc')
@@ -562,8 +544,6 @@ PAY_PASSWORD_RESET_FILE = os.path.join(DATA_DIR, 'pay_password_reset.enc')
 COUPON_TYPE_MAP = {
     'full_reduction': '满减券',
     'unconditional': '无门槛券',
-    'product_specific': '指定商品券',
-    'pl_discount': 'PL立减金'
 }
 
 FILE_MODIFICATION_TIMES = {}
@@ -1002,7 +982,6 @@ special_point_codes = load_data(SPECIAL_POINT_CODES_FILE, {})
 makeup_codes = load_data(MAKEUP_CODES_FILE, {})
 gamblers_codes = load_data(GAMBLERS_CODES_FILE, {})
 box_codes = load_data(BOX_CODES_FILE, {})
-plcard_codes = load_data(PLCARD_CODES_FILE, {})
 premium_boost_codes = load_data(PREMIUM_BOOST_CODES_FILE, {})
 user_boosts = load_data(USER_BOOSTS_FILE, {})
 identity_verifications = load_data(IDENTITY_VERIFICATIONS_FILE, {})
@@ -1011,9 +990,6 @@ cdk_packages = load_data(CDK_PACKAGES_FILE, {})
 user_cdk_records = load_data(USER_CDK_RECORDS_FILE, {})
 gateway_cards = load_data(GATEWAY_CARDS_FILE, {})
 announcements = load_data(ANNOUNCEMENTS_FILE, {})
-pl_exchange_records = load_data(PL_EXCHANGE_FILE, {})
-pl_rate_data = load_data(PL_RATE_FILE, {})
-user_pl_balances = load_data(USER_PL_FILE, {})
 system_total_points = load_system_total_points()
 orders = load_data(ORDERS_FILE, {})
 user_pay_passwords = load_data(USER_PAY_PASSWORDS_FILE, {})
@@ -1021,7 +997,6 @@ user_code_limits = load_data(USER_CODE_LIMITS_FILE, {})
 coupons = load_data(COUPONS_FILE, {})
 user_coupons = load_data(USER_COUPONS_FILE, {})
 coupon_grants = load_data(COUPON_GRANTS_FILE, {})
-pl_transfers = load_data(PL_TRANSFERS_FILE, {})
 mail_attachments = load_data(MAIL_ATTACHMENTS_FILE, {})
 mail_read_receipts = load_data(MAIL_READ_RECEIPTS_FILE, {})
 pool_records = load_data(POOL_RECORDS_FILE, {})
@@ -1057,7 +1032,6 @@ FILE_MODIFICATION_TIMES['special_point'] = get_file_mtime(SPECIAL_POINT_CODES_FI
 FILE_MODIFICATION_TIMES['makeup'] = get_file_mtime(MAKEUP_CODES_FILE)
 FILE_MODIFICATION_TIMES['gamblers'] = get_file_mtime(GAMBLERS_CODES_FILE)
 FILE_MODIFICATION_TIMES['box'] = get_file_mtime(BOX_CODES_FILE)
-FILE_MODIFICATION_TIMES['plcard'] = get_file_mtime(PLCARD_CODES_FILE)
 FILE_MODIFICATION_TIMES['premium_boost'] = get_file_mtime(PREMIUM_BOOST_CODES_FILE)
 FILE_MODIFICATION_TIMES['user_boost'] = get_file_mtime(USER_BOOSTS_FILE)
 FILE_MODIFICATION_TIMES['identity'] = get_file_mtime(IDENTITY_VERIFICATIONS_FILE)
@@ -1065,9 +1039,6 @@ FILE_MODIFICATION_TIMES['restricted'] = get_file_mtime(RESTRICTED_USERS_FILE)
 FILE_MODIFICATION_TIMES['cdk'] = get_file_mtime(CDK_PACKAGES_FILE)
 FILE_MODIFICATION_TIMES['user_cdk'] = get_file_mtime(USER_CDK_RECORDS_FILE)
 FILE_MODIFICATION_TIMES['announcements'] = get_file_mtime(ANNOUNCEMENTS_FILE)
-FILE_MODIFICATION_TIMES['pl_exchange'] = get_file_mtime(PL_EXCHANGE_FILE)
-FILE_MODIFICATION_TIMES['pl_rate'] = get_file_mtime(PL_RATE_FILE)
-FILE_MODIFICATION_TIMES['user_pl'] = get_file_mtime(USER_PL_FILE)
 FILE_MODIFICATION_TIMES['system_points'] = get_file_mtime(SYSTEM_POINTS_FILE)
 FILE_MODIFICATION_TIMES['orders'] = get_file_mtime(ORDERS_FILE)
 FILE_MODIFICATION_TIMES['pay_password'] = get_file_mtime(USER_PAY_PASSWORDS_FILE)
@@ -1075,7 +1046,6 @@ FILE_MODIFICATION_TIMES['code_limits'] = get_file_mtime(USER_CODE_LIMITS_FILE)
 FILE_MODIFICATION_TIMES['coupons'] = get_file_mtime(COUPONS_FILE)
 FILE_MODIFICATION_TIMES['user_coupons'] = get_file_mtime(USER_COUPONS_FILE)
 FILE_MODIFICATION_TIMES['coupon_grants'] = get_file_mtime(COUPON_GRANTS_FILE)
-FILE_MODIFICATION_TIMES['pl_transfers'] = get_file_mtime(PL_TRANSFERS_FILE)
 FILE_MODIFICATION_TIMES['gateway_cards'] = get_file_mtime(GATEWAY_CARDS_FILE)
 FILE_MODIFICATION_TIMES['activities'] = get_file_mtime(ACTIVITIES_FILE)
 FILE_MODIFICATION_TIMES['user_activity_records'] = get_file_mtime(USER_ACTIVITY_RECORDS_FILE)
@@ -1127,9 +1097,6 @@ def save_gamblers_codes():
 def save_box_codes():
     mark_dirty(BOX_CODES_FILE)
 
-def save_plcard_codes():
-    mark_dirty(PLCARD_CODES_FILE)
-
 def save_premium_boost_codes():
     mark_dirty(PREMIUM_BOOST_CODES_FILE)
 
@@ -1163,15 +1130,6 @@ def save_user_cdk_records():
 def save_announcements():
     mark_dirty(ANNOUNCEMENTS_FILE)
 
-def save_pl_exchange_records():
-    mark_dirty(PL_EXCHANGE_FILE)
-
-def save_pl_rate_data():
-    mark_dirty(PL_RATE_FILE)
-
-def save_user_pl_balances():
-    mark_dirty(USER_PL_FILE)
-
 def save_system_points():
     save_system_total_points(system_total_points)
 
@@ -1201,9 +1159,6 @@ def save_log_request_cooldown():
 
 def save_coupon_grants():
     mark_dirty(COUPON_GRANTS_FILE)
-
-def save_pl_transfers():
-    mark_dirty(PL_TRANSFERS_FILE)
 
 def save_nav_data():
     mark_dirty(NAV_DATA_FILE)
@@ -1256,9 +1211,6 @@ def migrate_user_data():
             user_data['box_code_purchase_count'] = 0
             user_data['last_box_purchase_date'] = ''
             modified = True
-        if 'plcard_code_purchase_count' not in user_data:
-            user_data['plcard_code_purchase_count'] = 0
-            user_data['last_plcard_purchase_date'] = ''
             modified = True
         if 'email_verified' not in user_data:
             user_data['email_verified'] = False
@@ -1296,20 +1248,6 @@ def migrate_user_data():
         if 'github_access_token' not in user_data:
             user_data['github_access_token'] = ''
             modified = True
-        if 'lolia_id' not in user_data:
-            user_data['lolia_id'] = ''
-            modified = True
-        if 'lolia_username' not in user_data:
-            user_data['lolia_username'] = ''
-            modified = True
-        if 'lolia_avatar' not in user_data:
-            user_data['lolia_avatar'] = ''
-            modified = True
-        if 'lolia_bound_at' not in user_data:
-            user_data['lolia_bound_at'] = 0
-            modified = True
-        if 'lolia_access_token' not in user_data:
-            user_data['lolia_access_token'] = ''
             modified = True
         if 'membership' not in user_data:
             user_data['membership'] = {
@@ -1330,8 +1268,6 @@ def migrate_user_data():
             if 'expires_at' not in membership:
                 membership['expires_at'] = 0
                 modified = True
-        if 'lastSplashShown' not in user_data:
-            user_data['lastSplashShown'] = int(time.time() * 1000)
             modified = True
         if 'cancellationCodePurchased' in user_data:
             del user_data['cancellationCodePurchased']
@@ -1339,10 +1275,6 @@ def migrate_user_data():
     if modified:
         save_users()
 
-PL_MIN_RATE = 0.02
-PL_MAX_RATE = 0.42
-PL_FLUCTUATION_INTERVAL = 1800
-PL_EXCHANGE_FEE = 0.05
 RATE_REFRESH_COOLDOWN = 60
 user_rate_refresh = {}
 
@@ -1567,41 +1499,6 @@ def consume_gateway_stock(card_type):
     save_gateway_stock()
     return True
 
-def get_current_pl_rate():
-    current_time = int(time.time())
-    rate_data = pl_rate_data.get('rate_history', [])
-    if rate_data:
-        latest = rate_data[-1]
-        if current_time - latest.get('timestamp', 0) < PL_FLUCTUATION_INTERVAL:
-            return latest.get('rate', 0.07)
-    return generate_new_pl_rate()
-
-def generate_new_pl_rate():
-    current_time = int(time.time())
-    period = current_time // PL_FLUCTUATION_INTERVAL
-    seed_bytes = str(period).encode() + b'pl_rate_salt_2024'
-    seed_hash = hashlib.md5(seed_bytes).hexdigest()
-    seed_int = int(seed_hash[:8], 16)
-    random.seed(seed_int)
-    raw_rate = random.uniform(PL_MIN_RATE, PL_MAX_RATE)
-    random.seed()
-    rate = round(raw_rate, 4)
-    if 'rate_history' not in pl_rate_data:
-        pl_rate_data['rate_history'] = []
-    pl_rate_data['rate_history'].append({
-        'timestamp': current_time,
-        'rate': rate,
-        'period': period
-    })
-    if len(pl_rate_data['rate_history']) > 1000:
-        pl_rate_data['rate_history'] = pl_rate_data['rate_history'][-1000:]
-    save_pl_rate_data()
-    try:
-        invalidate_api_cache('pl_rate')
-    except Exception:
-        pass
-    return rate
-
 def get_current_fund_rate():
     current_time = int(time.time())
     today = datetime.now().strftime('%Y-%m-%d')
@@ -1625,125 +1522,6 @@ def generate_new_fund_rate():
     }
     save_fund_rate()
     return rate
-
-def get_user_pl_balance(username):
-    return user_pl_balances.get(username, {}).get('balance', 0)
-
-def update_user_pl_balance(username, amount, operation_type, reference_id=''):
-    if username not in user_pl_balances:
-        user_pl_balances[username] = {
-            'balance': 0,
-            'total_earned': 0,
-            'total_spent': 0,
-            'last_updated': int(time.time())
-        }
-    user_pl_balances[username]['balance'] = round(user_pl_balances[username]['balance'] + amount, 4)
-    user_pl_balances[username]['last_updated'] = int(time.time())
-    if amount > 0:
-        user_pl_balances[username]['total_earned'] = round(user_pl_balances[username].get('total_earned', 0) + amount, 4)
-    else:
-        user_pl_balances[username]['total_spent'] = round(user_pl_balances[username].get('total_spent', 0) + abs(amount), 4)
-    record_id = f"{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
-    pl_exchange_records[record_id] = {
-        'username': username,
-        'amount': round(amount, 4),
-        'operation_type': operation_type,
-        'reference_id': reference_id,
-        'timestamp': int(time.time() * 1000),
-        'rate': get_current_pl_rate()
-    }
-    save_user_pl_balances()
-    save_pl_exchange_records()
-    return True
-
-def exchange_points_to_pl(username, points_amount):
-    if username not in users:
-        return None, '用户不存在'
-    user_data = users[username]
-    if user_data.get('totalPoints', 0) < points_amount:
-        return None, f'积分不足，需要{points_amount}积分'
-    rate = get_current_pl_rate()
-    pl_amount = round(points_amount * rate, 4)
-    points_to_pl_fee_rate = 0.05
-    fee = round(pl_amount * points_to_pl_fee_rate, 4)
-    pl_received = round(pl_amount - fee, 4)
-    if pl_received <= 0:
-        return None, '兑换数量太少，请增加积分数量'
-    deduct_user_points(username, points_amount)
-    update_user_pl_balance(username, pl_received, 'points_to_pl', f'pts_{points_amount}')
-    add_system_total_points(fee)
-    return {
-        'points_used': points_amount,
-        'rate': rate,
-        'pl_gross': pl_amount,
-        'pl_fee': fee,
-        'pl_received': pl_received,
-        'new_pl_balance': get_user_pl_balance(username),
-        'fee_rate': points_to_pl_fee_rate * 100
-    }, None
-
-def exchange_pl_to_points(username, pl_amount):
-    if username not in users:
-        return None, '用户不存在'
-    current_balance = get_user_pl_balance(username)
-    if current_balance < pl_amount:
-        return None, f'PL余额不足，需要{pl_amount}PL'
-    rate = get_current_pl_rate()
-    points_gross = round(pl_amount / rate, 2)
-    pl_to_points_fee_rate = 0.08
-    fee = round(points_gross * pl_to_points_fee_rate, 2)
-    points_received = round(points_gross - fee, 2)
-    if points_received <= 0:
-        return None, '兑换数量太少，请增加PL数量'
-    update_user_pl_balance(username, -pl_amount, 'pl_to_points', f'pl_{pl_amount}')
-    add_points_without_limit(username, points_received)
-    add_system_total_points(fee)
-    return {
-        'pl_used': pl_amount,
-        'rate': rate,
-        'points_gross': points_gross,
-        'points_fee': fee,
-        'points_received': points_received,
-        'new_pl_balance': get_user_pl_balance(username),
-        'fee_rate': pl_to_points_fee_rate * 100
-    }, None
-
-def transfer_pl(username, target_username, amount, password):
-    if username not in users:
-        return None, '用户不存在'
-    if target_username not in users:
-        return None, '目标用户不存在'
-    if username == target_username:
-        return None, '不能转账给自己'
-    if amount < 0.1:
-        return None, '转账金额不能低于0.1PL'
-    user_data = users[username]
-    if not bcrypt.check_password_hash(user_data['password'], password):
-        return None, '密码错误'
-    current_balance = get_user_pl_balance(username)
-    if current_balance < amount:
-        return None, f'PL余额不足，需要{amount}PL'
-    if not has_pay_password(username):
-        return None, '请先设置支付密码'
-    update_user_pl_balance(username, -amount, 'pl_transfer_out', f'to_{target_username}')
-    update_user_pl_balance(target_username, amount, 'pl_transfer_in', f'from_{username}')
-    transfer_id = f"{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
-    pl_transfers[transfer_id] = {
-        'transfer_id': transfer_id,
-        'from_username': username,
-        'to_username': target_username,
-        'amount': round(amount, 4),
-        'rate': get_current_pl_rate(),
-        'timestamp': int(time.time() * 1000),
-        'status': 'completed'
-    }
-    save_pl_transfers()
-    return {
-        'transfer_id': transfer_id,
-        'amount': amount,
-        'to_username': target_username,
-        'new_balance': get_user_pl_balance(username)
-    }, None
 
 def get_user_fund_balance(username):
     user_fund = fund_data.get(username, {})
@@ -1934,8 +1712,7 @@ def mask_id_number(id_number):
 def _existing_codes_set():
     return (set(point_codes.keys()) | set(premium_point_codes.keys()) |
             set(special_point_codes.keys()) | set(makeup_codes.keys()) |
-            set(gamblers_codes.keys()) | set(box_codes.keys()) |
-            set(plcard_codes.keys()) | set(premium_boost_codes.keys()))
+            set(gamblers_codes.keys()) | set(box_codes.keys()))
 
 def _generate_code():
     chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
@@ -1975,9 +1752,6 @@ def generate_gamblers_code():
     return _generate_code()
 
 def generate_box_code():
-    return _generate_code()
-
-def generate_plcard_code():
     return _generate_code()
 
 def generate_premium_boost_code():
@@ -2776,14 +2550,6 @@ def delete_user_completely(username):
     if codes_to_remove:
         save_box_codes()
     codes_to_remove = []
-    for code, data in plcard_codes.items():
-        if data.get('username') == username:
-            codes_to_remove.append(code)
-    for code in codes_to_remove:
-        del plcard_codes[code]
-    if codes_to_remove:
-        save_plcard_codes()
-    codes_to_remove = []
     for code, data in premium_boost_codes.items():
         if data.get('username') == username:
             codes_to_remove.append(code)
@@ -2812,12 +2578,6 @@ def delete_user_completely(username):
         del restricted_users[username]
         save_restricted_users()
     if username in users:
-        pl_balance = get_user_pl_balance(username)
-        if pl_balance > 0:
-            current_rate = get_current_pl_rate()
-            points_from_pl = round(pl_balance / current_rate, 2)
-            if points_from_pl > 0:
-                add_system_total_points(points_from_pl)
         del users[username]
         save_users()
     if username in user_code_limits:
@@ -2842,17 +2602,6 @@ def delete_user_completely(username):
     if username in coupon_grants:
         del coupon_grants[username]
         save_coupon_grants()
-    transfers_to_remove = []
-    for tid, transfer in pl_transfers.items():
-        if transfer.get('from_username') == username or transfer.get('to_username') == username:
-            transfers_to_remove.append(tid)
-    for tid in transfers_to_remove:
-        del pl_transfers[tid]
-    if transfers_to_remove:
-        save_pl_transfers()
-    if username in user_pl_balances:
-        del user_pl_balances[username]
-        save_user_pl_balances()
     if username in user_pay_passwords:
         del user_pay_passwords[username]
         save_user_pay_passwords()
@@ -2905,14 +2654,6 @@ def delete_user_completely(username):
         del pay_password_reset_tokens[tid]
     if reset_tokens_to_remove:
         save_pay_password_reset_tokens()
-    exchange_records_to_remove = []
-    for rid, record in pl_exchange_records.items():
-        if record.get('username') == username:
-            exchange_records_to_remove.append(rid)
-    for rid in exchange_records_to_remove:
-        del pl_exchange_records[rid]
-    if exchange_records_to_remove:
-        save_pl_exchange_records()
     if username in newbie_pool_claims:
         del newbie_pool_claims[username]
         save_newbie_pool_claims(newbie_pool_claims)
@@ -3594,18 +3335,6 @@ def cleanup_all_expired_data():
         del box_codes[code]
     if box_codes_to_remove:
         save_box_codes()
-    plcard_codes_to_remove = []
-    for code, data in plcard_codes.items():
-        if data.get('used', False):
-            plcard_codes_to_remove.append(code)
-        elif data.get('recycled', False):
-            plcard_codes_to_remove.append(code)
-        elif (current_time - data.get('createdAt', 0)) > 86400000:
-            plcard_codes_to_remove.append(code)
-    for code in plcard_codes_to_remove:
-        del plcard_codes[code]
-    if plcard_codes_to_remove:
-        save_plcard_codes()
     premium_boost_codes_to_remove = []
     for code, data in premium_boost_codes.items():
         if data.get('used', False):
@@ -4235,17 +3964,12 @@ def calc_refund_amount(order, username):
     delivered_codes = order.get('delivered_codes', [])
     payment_method = order.get('payment_method', 'points')
     final_price = order.get('final_price', order.get('product_price', 0))
-    current_rate = get_current_pl_rate()
-    is_pl_payment = payment_method == 'pl'
-    if is_pl_payment:
-        points_price = round(final_price / current_rate, 2) if current_rate > 0 else final_price
-    else:
-        points_price = final_price
+    points_price = final_price
     refund_amount = 0
     refund_points = 0
     reason = ''
     detail = ''
-    if product_type in ['point', 'premium_point', 'special_point', 'makeup', 'gamblers', 'box', 'plcard', 'premium_boost']:
+    if product_type in ['point', 'premium_point', 'special_point', 'makeup', 'gamblers', 'box', 'premium_boost']:
         if not delivered_codes:
             refund_amount = final_price
             refund_points = points_price
@@ -4321,13 +4045,10 @@ def calc_refund_amount(order, username):
         refund_amount = final_price
         refund_points = points_price
         reason = '普通订单全额退款'
-    if is_pl_payment:
-        reason += f' (PL支付，汇率 {current_rate:.4f}，折合 {refund_points:.2f} 积分)'
     return round(refund_amount, 2), round(refund_points, 2), reason, detail
 
 def calc_gateway_refund_amount(username, card_key):
     current_time = int(time.time() * 1000)
-    current_rate = get_current_pl_rate()
     card_data = None
     found_username = None
     for u, card in gateway_cards.items():
@@ -4336,15 +4057,15 @@ def calc_gateway_refund_amount(username, card_key):
             card_data = card
             break
     if not card_data:
-        return None, None, '通行卡密不存在或已失效', False, None, None
+        return None, None, '通行卡密不存在或已失效', None
     if found_username != username:
-        return None, None, '该卡密不属于当前账号', False, None, None
+        return None, None, '该卡密不属于当前账号', None
     card_type = card_data.get('type', '')
     card_price = card_data.get('price', 0)
     card_expire = card_data.get('expire_at', 0)
     created_at = card_data.get('created_at', 0)
     if card_expire > 0 and current_time > card_expire:
-        return None, None, '通行卡密已过期，无法退款', False, None, None
+        return None, None, '通行卡密已过期，无法退款', None
     original_order_id = None
     original_order = None
     for oid, order in orders.items():
@@ -4357,18 +4078,7 @@ def calc_gateway_refund_amount(username, card_key):
             original_order_id = oid
             original_order = order
             break
-    is_pl_payment = False
-    rate_used = None
-    if original_order:
-        payment_method = original_order.get('payment_method', 'points')
-        is_pl_payment = (payment_method == 'pl')
-        if is_pl_payment:
-            rate_used = current_rate
-            points_price = round(card_price / current_rate, 2) if current_rate > 0 else card_price
-        else:
-            points_price = card_price
-    else:
-        points_price = card_price
+    points_price = card_price
     refund_amount = 0
     refund_points = 0
     reason = ''
@@ -4408,14 +4118,10 @@ def calc_gateway_refund_amount(username, card_key):
         refund_amount = card_price
         refund_points = points_price
         reason = '未知类型，全额退款'
-    if is_pl_payment:
-        reason += f' (PL支付，汇率 {rate_used:.4f}，折合 {refund_points:.2f} 积分)'
     return (
         round(refund_amount, 2),
         round(refund_points, 2),
         reason,
-        is_pl_payment,
-        rate_used,
         original_order_id
     )
 
@@ -4454,7 +4160,6 @@ def _do_refund(username, order_id, refund_points, refund_amount, reason):
                 'makeup': (makeup_codes, save_makeup_codes),
                 'gamblers': (gamblers_codes, save_gamblers_codes),
                 'box': (box_codes, save_box_codes),
-                'plcard': (plcard_codes, save_plcard_codes),
                 'premium_boost': (premium_boost_codes, save_premium_boost_codes)
             }
             if product_type in code_type_map:
@@ -4553,7 +4258,7 @@ def _do_refund_gateway(username, card_key, refund_points, refund_amount, reason,
         }
 
 def _refund_init_gateway(username, card_key):
-    refund_amount, refund_points, reason, is_pl_payment, rate_used, original_order_id = \
+    refund_amount, refund_points, reason, original_order_id = \
         calc_gateway_refund_amount(username, card_key)
     if refund_points is None or refund_points <= 0:
         return jsonify({'error': reason or '退款金额为0，无法退款'}), 400
@@ -4584,8 +4289,6 @@ def _refund_init_gateway(username, card_key):
             'is_gateway_refund': True,
             'order_refunded': result.get('order_refunded', False),
             'original_order_id': original_order_id,
-            'is_pl_payment': is_pl_payment,
-            'rate_used': rate_used,
             **result
         })
     for tid, t in list(refund_tickets.items()):
@@ -4605,8 +4308,6 @@ def _refund_init_gateway(username, card_key):
         'refund_points': refund_points,
         'refund_amount': refund_amount,
         'reason': reason,
-        'is_pl_payment': is_pl_payment,
-        'rate_used': rate_used,
         'risk_score': risk_score,
         'risk_details': risk_details,
         'risk_passed': risk_passed,
@@ -4643,8 +4344,6 @@ def _refund_init_gateway(username, card_key):
         'cooldown_seconds': REFUND_COOLDOWN_SECONDS,
         'refund_points': refund_points,
         'refund_amount': refund_amount,
-        'is_pl_payment': is_pl_payment,
-        'rate_used': rate_used,
         'risk_score': risk_score,
         'risk_details': risk_details,
         'risk_check_passed': True,
@@ -4880,9 +4579,6 @@ def get_user_owned_code_count(username):
     for code, data in box_codes.items():
         if data.get('username') == username and not data.get('used', False) and not data.get('recycled', False):
             count += 1
-    for code, data in plcard_codes.items():
-        if data.get('username') == username and not data.get('used', False) and not data.get('recycled', False):
-            count += 1
     for code, data in premium_boost_codes.items():
         if data.get('username') == username and not data.get('used', False) and not data.get('recycled', False):
             count += 1
@@ -4907,10 +4603,8 @@ def generate_order_id(product_type):
         'makeup': 'MUP',
         'gamblers': 'GBS',
         'box': 'BOX',
-        'plcard': 'PLC',
         'premium_boost': 'PBO',
-        'gateway': 'GTW',
-        'transfer': 'TRF'
+        'gateway': 'GTW'
     }
     prefix = prefix_map.get(product_type, 'ORD')
     timestamp = int(time.time() * 1000)
@@ -4932,7 +4626,6 @@ def get_coupon_type_label(coupon_type):
         'full_reduction': '满减券',
         'unconditional': '无门槛券',
         'product_specific': '指定商品券',
-        'pl_discount': 'PL立减金'
     }
     return type_map.get(coupon_type, coupon_type)
 
@@ -4944,7 +4637,6 @@ def get_product_type_label(product_id):
         'makeup_code': '补签卡',
         'gamblers_code': '赌神积分卡',
         'box_code': '盲盒卡',
-        'plcard_code': '普通PL随机卡',
         'premium_boost_code': '高级加成卡'
     }
     return type_map.get(product_id, product_id)
@@ -4956,13 +4648,7 @@ def grant_coupon_to_user(username, coupon_type, discount, threshold=0, duration_
         duration_hours = 1
     if duration_hours > 168:
         duration_hours = 168
-    if coupon_type == 'pl_discount':
-        if discount < 3 or discount > 12:
-            return False, 'PL立减金金额必须在3-12之间'
-        threshold = 0
-        product_id = ''
-        description = description or f'PL立减{discount}PL'
-    elif coupon_type == 'full_reduction':
+    if coupon_type == 'full_reduction':
         if discount > 10:
             discount = 10
         if threshold < discount:
@@ -4975,7 +4661,7 @@ def grant_coupon_to_user(username, coupon_type, discount, threshold=0, duration_
             discount = 7
         description = description or f'无门槛减{discount}'
     elif coupon_type == 'product_specific':
-        price_map = {'point_code': 1.2, 'premium_point_code': 3.5, 'special_point_code': 20, 'gamblers_code': 100, 'box_code': 28.8, 'plcard_code': 35.8, 'premium_boost_code': 15.6}
+        price_map = {'point_code': 1.2, 'premium_point_code': 3.5, 'special_point_code': 20, 'gamblers_code': 100, 'box_code': 28.8, 'premium_boost_code': 15.6}
         base_price = price_map.get(product_id, 0)
         if base_price <= 0:
             return False, '无效的商品ID'
@@ -5044,12 +4730,7 @@ def auto_grant_coupons():
         user_data['last_coupon_grant_check'] = current_time
         makeup_used_count = user_data.get('makeup_code_used_count', 0)
         rand_val = random.random()
-        if rand_val < 0.01:
-            coupon_type = 'pl_discount'
-            discount = round(random.uniform(3, 12), 1)
-            desc = f'PL立减{discount}PL'
-            grant_coupon_to_user(username, coupon_type, discount, 0, random.randint(24, 72), '', desc)
-        elif rand_val < 0.04:
+        if rand_val < 0.04:
             coupon_type = 'unconditional'
             discount = round(random.uniform(0.3, 7), 1)
             if discount < 0.3:
@@ -5060,7 +4741,7 @@ def auto_grant_coupons():
             coupon_type = 'product_specific'
             product_ids = ['point_code', 'premium_point_code', 'special_point_code']
             product_id = random.choice(product_ids)
-            price_map = {'point_code': 1.2, 'premium_point_code': 3.5, 'special_point_code': 20, 'gamblers_code': 100, 'box_code': 28.8, 'plcard_code': 35.8, 'premium_boost_code': 15.6}
+            price_map = {'point_code': 1.2, 'premium_point_code': 3.5, 'special_point_code': 20, 'gamblers_code': 100, 'box_code': 28.8, 'premium_boost_code': 15.6}
             base_price = price_map.get(product_id, 0)
             max_discount = base_price * 0.8
             discount = round(random.uniform(0.3, max_discount), 1)
@@ -5081,8 +4762,6 @@ def auto_grant_coupons():
             grant_coupon_to_user(username, coupon_type, discount, threshold, random.randint(24, 72), '', desc)
         save_users()
 
-def get_current_period():
-    return int(time.time()) // PL_FLUCTUATION_INTERVAL
 
 def get_card_expire_time(card_type):
     now = datetime.now()
@@ -5497,7 +5176,6 @@ def get_card_usage_status(code, product_type):
         'makeup': makeup_codes,
         'gamblers': gamblers_codes,
         'box': box_codes,
-        'plcard': plcard_codes,
         'premium_boost': premium_boost_codes
     }
     if product_type not in code_type_map:
@@ -5588,20 +5266,12 @@ def perform_refund_risk_check(username, refund_points):
         risk_score += 5
         risk_details.append({'text': '未绑定QQ号', 'score': 5})
     github_id = user_data.get('github_id', '')
-    lolia_id = user_data.get('lolia_id', '')
     if not github_id:
         risk_score += 10
         risk_details.append({'text': '未绑定GitHub账号', 'score': 10})
-    if not lolia_id:
-        risk_score += 5
-        risk_details.append({'text': '未绑定Lolia账号', 'score': 5})
-    if not github_id and not lolia_id:
-        risk_score += 20
-        risk_details.append({'text': 'GitHub和Lolia账号均未绑定', 'score': 20})
-    pl_balance = get_user_pl_balance(username)
-    if pl_balance < 1 and total_points < 50:
+    if total_points < 50:
         risk_score += 10
-        risk_details.append({'text': 'PL余额不足1且总积分低于50', 'score': 10})
+        risk_details.append({'text': '总积分低于50', 'score': 10})
     makeup_used_count = user_data.get('makeup_code_used_count', 0)
     if makeup_used_count >= 3:
         risk_score += 5
@@ -5644,13 +5314,6 @@ def perform_refund_risk_check(username, refund_points):
     if recent_refund_count > 0:
         risk_score += 25
         risk_details.append({'text': '1小时内有过退款记录', 'score': 25})
-    pl_exchange_count = 0
-    for rid, record in pl_exchange_records.items():
-        if record.get('username') == username and record.get('operation_type') == 'pl_to_points':
-            pl_exchange_count += 1
-    if pl_exchange_count > 0:
-        risk_score += 5
-        risk_details.append({'text': '近期有PL兑换积分记录', 'score': 5})
     today_pool_claimed = False
     pool_today = datetime.now().strftime('%Y-%m-%d')
     if username in user_pool_claims and pool_today in user_pool_claims[username]:
@@ -5793,8 +5456,6 @@ def admin_get_codes():
         add_codes(gamblers_codes, 'gamblers')
     if not code_type or code_type == 'box':
         add_codes(box_codes, 'box')
-    if not code_type or code_type == 'plcard':
-        add_codes(plcard_codes, 'plcard')
     if not code_type or code_type == 'premium_boost':
         add_codes(premium_boost_codes, 'premium_boost')
     result_codes.sort(key=lambda x: x.get('createdAt', 0), reverse=True)
@@ -5825,8 +5486,7 @@ def admin_cdk_list():
             'makeup_code': '补签卡',
             'gamblers_code': '赌神积分卡',
             'box_code': '盲盒卡',
-            'plcard_code': '普通PL随机卡',
-            'premium_boost_code': '高级加成卡'
+                'premium_boost_code': '高级加成卡'
         }
         for code, package in cdk_packages.items():
             if package.get('used', False):
@@ -6176,7 +5836,7 @@ def admin_create_cdk_package():
     if len(rewards) > 10:
         return jsonify({'error': '奖励项不能超过10项'}), 400
     valid_types = ['points', 'point_code', 'premium_point_code', 'special_point_code',
-                   'makeup_code', 'gamblers_code', 'box_code', 'plcard_code', 'premium_boost_code']
+                   'makeup_code', 'gamblers_code', 'box_code', 'premium_boost_code']
     normalized_rewards = []
     for idx, r in enumerate(rewards):
         r_type = r.get('type', '').strip()
@@ -6310,7 +5970,6 @@ def exchange_cdk():
         'makeup_code': (generate_makeup_code, '补签卡', 'makeup_code'),
         'gamblers_code': (generate_gamblers_code, '赌神积分卡密', 'gamblers_code'),
         'box_code': (generate_box_code, '盲盒卡', 'box_code'),
-        'plcard_code': (generate_plcard_code, '普通PL随机卡', 'plcard_code'),
         'premium_boost_code': (generate_premium_boost_code, '高级加成卡', 'premium_boost_code')
     }
     reward_descriptions = []
@@ -6667,7 +6326,6 @@ def create_batch_order():
     product_id = data.get('product_id', '')
     product_type = data.get('product_type', '')
     quantity = int(data.get('quantity', 1))
-    use_pl = data.get('use_pl', False)
     is_daifu = data.get('is_daifu', False)
     if quantity < 1 or quantity > 5:
         return jsonify({'error': '购买数量必须在1-5之间'}), 400
@@ -6678,7 +6336,6 @@ def create_batch_order():
         'makeup': {'name': '补签卡', 'price': 200, 'type': 'makeup'},
         'gamblers': {'name': '赌神积分卡', 'price': 100, 'type': 'gamblers'},
         'box': {'name': '盲盒卡', 'price': 28.8, 'type': 'box'},
-        'plcard': {'name': '普通PL随机卡', 'price': 35.8, 'type': 'plcard'},
         'premium_boost': {'name': '高级加成卡', 'price': 15.6, 'type': 'premium_boost'}
     }
     if product_type not in product_map:
@@ -6720,30 +6377,13 @@ def create_batch_order():
             save_users()
         if purchase_count + quantity > 5:
             return jsonify({'error': f'盲盒卡单日限购5次，今日已购买{purchase_count}次'}), 400
-    if product_type == 'plcard':
-        user_data = users.get(username, {})
-        today = datetime.now().strftime('%Y-%m-%d')
-        last_purchase_date = user_data.get('last_plcard_purchase_date', '')
-        purchase_count = user_data.get('plcard_code_purchase_count', 0)
-        if last_purchase_date != today:
-            purchase_count = 0
-            user_data['plcard_code_purchase_count'] = 0
-            user_data['last_plcard_purchase_date'] = today
-            save_users()
-        if purchase_count + quantity > 10:
-            return jsonify({'error': f'普通PL随机卡单日限购10次，今日已购买{purchase_count}次'}), 400
     can_add, msg = check_user_code_limit(username)
     if not can_add:
         return jsonify({'error': msg}), 400
     if get_user_owned_code_count(username) + quantity > 20 and not is_daifu:
         return jsonify({'error': f'购买{quantity}张卡密后背包将超出上限(20/20)，请先使用或回收部分卡密'}), 400
-    payment_method = 'pl' if use_pl else 'points'
-    if payment_method == 'pl':
-        current_rate = get_current_pl_rate()
-        pl_price = round(total_points_price / current_rate, 4)
-        order_price = pl_price
-    else:
-        order_price = total_points_price
+    payment_method = 'points'
+    order_price = total_points_price
     order_id = create_order(
         username,
         f'{product_info["name"]} x{quantity}',
@@ -6775,7 +6415,7 @@ def create_batch_order():
         'payment_method': payment_method,
         'redirect_url': f'/pay/{order_id}',
         'originalPrice': total_original,
-        'finalPrice': total_points_price if not use_pl else round(total_points_price / get_current_pl_rate(), 4),
+        'finalPrice': total_points_price,
         'quantity': quantity,
         'savedPoints': total_original - total_points_price if is_new_user(username) else 0,
         'price_info': price_info,
@@ -6786,9 +6426,7 @@ def create_order(username, product_name, product_price, payment_method, product_
     order_id = generate_order_id(product_type)
     anti_fake_code = generate_anti_fake_code()
     product_number = get_product_number(product_type)
-    is_pl = payment_method == 'pl'
-    current_rate = get_current_pl_rate()
-    points_price = product_price if not is_pl else product_price * current_rate if current_rate > 0 else product_price
+    points_price = product_price
     price_info = get_price_info(product_price, username)
     effective_points = get_user_effective_points(username)
     multiplier = get_price_multiplier(username)
@@ -6813,7 +6451,6 @@ def create_order(username, product_name, product_price, payment_method, product_
             'applied_coupon_discount': 0,
             'used_coupon_ids': [],
             'points_price': points_price,
-            'is_pl_order': is_pl,
             'expires_in': 300000,
             'order_type': 'mall',
             'is_daifu': True,
@@ -6844,7 +6481,6 @@ def create_order(username, product_name, product_price, payment_method, product_
             'applied_coupon_discount': 0,
             'used_coupon_ids': [],
             'points_price': points_price,
-            'is_pl_order': is_pl,
             'expires_in': 300000,
             'order_type': 'mall',
             'is_daifu': False,
@@ -6857,7 +6493,7 @@ def create_order(username, product_name, product_price, payment_method, product_
     save_orders()
     return order_id
 
-def create_order_with_price(username, product_name, product_price, payment_method, product_id=None, product_type=None, points_price=None, original_price=None, is_pl=False):
+def create_order_with_price(username, product_name, product_price, payment_method, product_id=None, product_type=None, points_price=None, original_price=None):
     order_id = generate_order_id(product_type)
     anti_fake_code = generate_anti_fake_code()
     product_number = get_product_number(product_type)
@@ -6882,7 +6518,6 @@ def create_order_with_price(username, product_name, product_price, payment_metho
         'applied_coupon_discount': 0,
         'used_coupon_ids': [],
         'points_price': points_price or product_price,
-        'is_pl_order': is_pl,
         'expires_in': 300000,
         'price_multiplier': multiplier,
         'effective_points': effective_points,
@@ -6951,7 +6586,6 @@ def deliver_order(order_id):
         'makeup': {'type': 'makeup_code', 'generate': generate_makeup_code, 'title': '补签卡'},
         'gamblers': {'type': 'gamblers_code', 'generate': generate_gamblers_code, 'title': '赌神积分卡密'},
         'box': {'type': 'box_code', 'generate': generate_box_code, 'title': '盲盒卡'},
-        'plcard': {'type': 'plcard_code', 'generate': generate_plcard_code, 'title': '普通PL随机卡'},
         'premium_boost': {'type': 'premium_boost_code', 'generate': generate_premium_boost_code, 'title': '高级加成卡'}
     }
     if product_type not in product_type_map:
@@ -6991,21 +6625,6 @@ def deliver_order(order_id):
             return False
         user_data['box_code_purchase_count'] = purchase_count + quantity
         user_data['last_box_purchase_date'] = today
-        save_users()
-    if product_type == 'plcard':
-        user_data = users.get(username, {})
-        today = datetime.now().strftime('%Y-%m-%d')
-        last_purchase_date = user_data.get('last_plcard_purchase_date', '')
-        purchase_count = user_data.get('plcard_code_purchase_count', 0)
-        if last_purchase_date != today:
-            purchase_count = 0
-            user_data['plcard_code_purchase_count'] = 0
-            user_data['last_plcard_purchase_date'] = today
-            save_users()
-        if purchase_count + quantity > 10:
-            return False
-        user_data['plcard_code_purchase_count'] = purchase_count + quantity
-        user_data['last_plcard_purchase_date'] = today
         save_users()
     generated_codes = []
     for _ in range(quantity):
@@ -7075,7 +6694,6 @@ def deliver_order_to_user(order_id, target_username):
         'makeup': {'type': 'makeup_code', 'generate': generate_makeup_code, 'title': '补签卡'},
         'gamblers': {'type': 'gamblers_code', 'generate': generate_gamblers_code, 'title': '赌神积分卡密'},
         'box': {'type': 'box_code', 'generate': generate_box_code, 'title': '盲盒卡'},
-        'plcard': {'type': 'plcard_code', 'generate': generate_plcard_code, 'title': '普通PL随机卡'},
         'premium_boost': {'type': 'premium_boost_code', 'generate': generate_premium_boost_code, 'title': '高级加成卡'}
     }
     if product_type not in product_type_map:
@@ -7171,12 +6789,12 @@ def create_order_api():
     username = session['user']['username']
     product_name = data.get('product_name', '')
     product_price = data.get('product_price', 0)
-    payment_method = data.get('payment_method', 'points')
+    payment_method = 'points'
     product_id = data.get('product_id', '')
     product_type = data.get('product_type', '')
     if not product_name or product_price <= 0:
         return jsonify({'error': '商品信息不完整'}), 400
-    if payment_method not in ['points', 'pl']:
+    if payment_method != 'points':
         return jsonify({'error': '不支持的支付方式'}), 400
     if not check_user_code_limit(username)[0]:
         return jsonify({'error': '背包卡密已达上限(20/20)，请先使用或回收部分卡密'}), 400
@@ -7214,8 +6832,6 @@ def get_order_api(order_id):
     else:
         if order.get('username') != username:
             return jsonify({'error': '无权查看此订单'}), 403
-    current_rate = get_current_pl_rate()
-    is_pl = order.get('payment_method') == 'pl' or order.get('order_type') == 'pl_transfer'
     is_gateway = order.get('order_type') == 'gateway'
     user_data = users.get(username, {})
     main_points = user_data.get('totalPoints', 0)
@@ -7223,17 +6839,8 @@ def get_order_api(order_id):
     total_available_points = main_points + fund_balance
     effective_points = get_user_effective_points(username)
     current_multiplier = get_price_multiplier(username)
-    next_update = (int(time.time()) // PL_FLUCTUATION_INTERVAL + 1) * PL_FLUCTUATION_INTERVAL
-    next_update_in = max(0, next_update - int(time.time()))
-    if is_pl:
-        points_price = order.get('points_price', order.get('product_price', 0) * current_rate if current_rate > 0 else order.get('product_price', 0))
-        order['points_price'] = points_price
-        order['product_price_pl'] = order.get('product_price', 0)
-        if order.get('original_price') and order.get('original_price') != order.get('product_price'):
-            order['original_price_pl'] = round(order['original_price'] / current_rate, 4) if current_rate > 0 else order['original_price']
-    else:
-        order['product_price_points'] = order.get('product_price', 0)
-        order['points_price'] = order.get('product_price', 0)
+    order['product_price_points'] = order.get('product_price', 0)
+    order['points_price'] = order.get('product_price', 0)
     if order.get('delivered_codes'):
         order['delivered_codes'] = order.get('delivered_codes')
     elif order.get('delivered_code'):
@@ -7303,16 +6910,6 @@ def get_order_api(order_id):
                         'description': coupon.get('description', ''),
                         'product_id': coupon_product_id
                     })
-            elif coupon_type == 'pl_discount':
-                if is_pl and order.get('product_price', 0) > coupon.get('discount', 0):
-                    available_coupons.append({
-                        'id': cid,
-                        'type': coupon_type,
-                        'discount': coupon.get('discount', 0),
-                        'threshold': 0,
-                        'expire_at': coupon.get('expire_at', 0),
-                        'description': coupon.get('description', '')
-                    })
     created_at = order.get('created_at', 0)
     is_expired = False
     if order.get('status') == 'pending' and int(time.time() * 1000) - created_at > 300000:
@@ -7320,9 +6917,7 @@ def get_order_api(order_id):
     return jsonify({
         'order': order,
         'has_pay_password': has_pay_password(username),
-        'current_rate': current_rate,
         'available_coupons': available_coupons,
-        'next_update_in': next_update_in,
         'is_expired': is_expired,
         'expires_in': max(0, 300000 - (int(time.time() * 1000) - created_at)) if order.get('status') == 'pending' else 0,
         'main_points': main_points,
@@ -7369,8 +6964,6 @@ def get_user_coupons():
             if coupon.get('type') == 'product_specific' and coupon.get('product_id'):
                 product_label = get_product_type_label(coupon.get('product_id', ''))
                 display_desc = f'指定{product_label}减{coupon.get("discount", 0)}'
-            elif coupon.get('type') == 'pl_discount':
-                display_desc = f'PL立减{coupon.get("discount", 0)}PL'
             coupon_list.append({
                 'id': cid,
                 'type': coupon.get('type', 'full_reduction'),
@@ -7562,16 +7155,9 @@ def pay_order_api(order_id):
         return jsonify({'error': '支付密码错误'}), 400
     payment_method = order.get('payment_method')
     order_type = order.get('order_type', 'mall')
-    current_rate = get_current_pl_rate()
-    is_pl = payment_method == 'pl' or order_type == 'pl_transfer'
     points_price = order.get('points_price', order.get('product_price', 0))
-    if is_pl:
-        pl_price = order.get('product_price', 0)
-    else:
-        pl_price = points_price / current_rate if current_rate > 0 else points_price
     used_coupon_ids = []
     applied_discount_points = 0
-    applied_discount_pl = 0
     def is_product_match(coupon_product_id, order_product_id, order_product_type):
         if not coupon_product_id:
             return False
@@ -7596,11 +7182,7 @@ def pay_order_api(order_id):
                     discount = coupon.get('discount', 0)
                     order_product_id = order.get('product_id', '')
                     order_product_type = order.get('product_type', '')
-                    if coupon_type == 'pl_discount':
-                        if is_pl and discount < pl_price:
-                            used_coupons.append((cid, discount, 'pl'))
-                            applied_discount_pl += discount
-                    elif coupon_type == 'full_reduction':
+                    if coupon_type == 'full_reduction':
                         if points_price >= coupon.get('threshold', 0):
                             used_coupons.append((cid, discount, 'points'))
                             applied_discount_points += discount
@@ -7618,68 +7200,14 @@ def pay_order_api(order_id):
                 used_coupon_ids.append(cid)
             save_user_coupons()
             if 'original_price' not in order:
-                order['original_price'] = pl_price if is_pl else points_price
+                order['original_price'] = points_price
             order['applied_coupon_discount_points'] = applied_discount_points
-            order['applied_coupon_discount_pl'] = applied_discount_pl
             order['used_coupon_ids'] = used_coupon_ids
-            if is_pl:
-                points_discount_pl = applied_discount_points / current_rate if current_rate > 0 else 0
-                total_discount_pl = applied_discount_pl + points_discount_pl
-                final_pl_price = max(0, pl_price - total_discount_pl)
-                order['product_price'] = final_pl_price
-                order['final_price'] = final_pl_price
-            else:
-                pl_discount_points = applied_discount_pl * current_rate if current_rate > 0 else 0
-                total_discount_points = applied_discount_points + pl_discount_points
-                final_points_price = max(0, points_price - total_discount_points)
-                order['product_price'] = final_points_price
-                order['final_price'] = final_points_price
+            final_points_price = max(0, points_price - applied_discount_points)
+            order['product_price'] = final_points_price
+            order['final_price'] = final_points_price
             save_orders()
     final_price = order.get('product_price', 0)
-    if order_type == 'pl_transfer':
-        target_username = order.get('transfer_target')
-        original_transfer_amount = order.get('transfer_amount', final_price)
-        current_pl = get_user_pl_balance(username)
-        if current_pl < final_price:
-            return jsonify({'error': f'PL余额不足，需要{final_price:.4f}PL，当前余额{current_pl:.4f}PL'}), 400
-        update_user_pl_balance(username, -final_price, 'pl_transfer_out', f'to_{target_username}')
-        update_user_pl_balance(target_username, original_transfer_amount, 'pl_transfer_in', f'from_{username}')
-        discount_amount = round(original_transfer_amount - final_price, 4)
-        transfer_id = f"{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
-        pl_transfers[transfer_id] = {
-            'transfer_id': transfer_id,
-            'from_username': username,
-            'to_username': target_username,
-            'amount': round(original_transfer_amount, 4),
-            'actual_paid': round(final_price, 4),
-            'coupon_discount': discount_amount,
-            'rate': current_rate,
-            'timestamp': int(time.time() * 1000),
-            'status': 'completed'
-        }
-        save_pl_transfers()
-        update_order_status(order_id, 'paid', int(time.time() * 1000))
-        order['delivered'] = True
-        order['delivered_code'] = f'转账至{target_username}成功 ({original_transfer_amount:.4f} PL，实际支付 {final_price:.4f} PL，优惠 {discount_amount:.4f} PL)'
-        order['delivered_codes'] = [f'转账至{target_username}成功 ({original_transfer_amount:.4f} PL，实际支付 {final_price:.4f} PL，优惠 {discount_amount:.4f} PL)']
-        order['delivered_quantity'] = 1
-        save_orders()
-        cleanup_captcha_for_order(order_id)
-        invalidate_user_caches(username)
-        return jsonify({
-            'success': True,
-            'message': f'转账成功！已转出 {original_transfer_amount:.4f} PL 给 {target_username}（实际支付 {final_price:.4f} PL，优惠 {discount_amount:.4f} PL）',
-            'delivered': True,
-            'delivered_code': f'{original_transfer_amount:.4f} PL -> {target_username}',
-            'delivered_codes': [f'{original_transfer_amount:.4f} PL -> {target_username}'],
-            'delivered_quantity': 1,
-            'coupon_discount_points': applied_discount_points,
-            'coupon_discount_pl': applied_discount_pl,
-            'used_coupon_ids': used_coupon_ids,
-            'final_price': final_price,
-            'original_amount': original_transfer_amount,
-            'discount_amount': discount_amount
-        })
     if order_type == 'gateway':
         gateway_card_type = order.get('gateway_card_type')
         if not gateway_card_type:
@@ -7722,11 +7250,6 @@ def pay_order_api(order_id):
             save_fund_data()
             system_fee = round(final_price * 0.2, 2)
             add_system_total_points(system_fee)
-        elif payment_method == 'pl':
-            current_pl = get_user_pl_balance(username)
-            if current_pl < final_price:
-                return jsonify({'error': f'PL余额不足，需要{final_price:.4f}PL，当前{current_pl:.4f}PL'}), 400
-            update_user_pl_balance(username, -final_price, 'gateway_purchase', order_id)
         else:
             return jsonify({'error': '不支持的支付方式'}), 400
         update_order_status(order_id, 'paid', int(time.time() * 1000))
@@ -7760,7 +7283,6 @@ def pay_order_api(order_id):
             'delivered_codes': [card_key],
             'delivered_quantity': 1,
             'coupon_discount_points': applied_discount_points,
-            'coupon_discount_pl': applied_discount_pl,
             'used_coupon_ids': used_coupon_ids,
             'final_price': final_price,
             'card_key': card_key,
@@ -7829,7 +7351,6 @@ def pay_order_api(order_id):
                     'owner': owner,
                     'payer': username,
                     'coupon_discount_points': applied_discount_points,
-                    'coupon_discount_pl': applied_discount_pl,
                     'used_coupon_ids': used_coupon_ids,
                     'final_price': final_price,
                     'deducted_from_main': round(deducted_from_main, 2),
@@ -7858,7 +7379,6 @@ def pay_order_api(order_id):
                     'delivered_codes': order.get('delivered_codes', []),
                     'delivered_quantity': order.get('delivered_quantity', 0),
                     'coupon_discount_points': applied_discount_points,
-                    'coupon_discount_pl': applied_discount_pl,
                     'used_coupon_ids': used_coupon_ids,
                     'final_price': final_price,
                     'deducted_from_main': round(deducted_from_main, 2),
@@ -7872,60 +7392,6 @@ def pay_order_api(order_id):
                 save_users()
                 save_fund_data()
                 deduct_system_total_points(system_fee)
-                return jsonify({'error': '发货失败，请稍后重试'}), 500
-    elif payment_method == 'pl':
-        current_pl = get_user_pl_balance(username)
-        if current_pl < final_price:
-            return jsonify({'error': f'PL余额不足，需要{final_price:.4f}PL，当前{current_pl:.4f}PL'}), 400
-        update_user_pl_balance(username, -final_price, 'mall_purchase', order_id)
-        update_order_status(order_id, 'paid', int(time.time() * 1000))
-        if is_daifu:
-            if deliver_order_to_user(order_id, owner):
-                order['daifu_status'] = 'paid'
-                save_orders()
-                cleanup_captcha_for_order(order_id)
-                invalidate_user_caches(username)
-                invalidate_user_caches(owner)
-                return jsonify({
-                    'success': True,
-                    'message': f'代付成功！商品已发放给 {owner} (实付{final_price:.4f}PL)',
-                    'delivered': True,
-                    'delivered_code': order.get('delivered_code'),
-                    'delivered_codes': order.get('delivered_codes', []),
-                    'delivered_quantity': order.get('delivered_quantity', 0),
-                    'is_daifu': True,
-                    'owner': owner,
-                    'payer': username,
-                    'coupon_discount_points': applied_discount_points,
-                    'coupon_discount_pl': applied_discount_pl,
-                    'used_coupon_ids': used_coupon_ids,
-                    'final_price': final_price,
-                    'rate_used': current_rate
-                })
-            else:
-                update_user_pl_balance(username, final_price, 'mall_purchase_refund', order_id)
-                return jsonify({'error': '代付发货失败，已退款'}), 500
-        else:
-            if deliver_order(order_id):
-                order = get_order(order_id)
-                save_orders()
-                cleanup_captcha_for_order(order_id)
-                invalidate_user_caches(username)
-                return jsonify({
-                    'success': True,
-                    'message': f'支付成功，卡密已发送至邮箱，请前往邮箱领取 (实付{final_price:.4f}PL)',
-                    'delivered': True,
-                    'delivered_code': order.get('delivered_code'),
-                    'delivered_codes': order.get('delivered_codes', []),
-                    'delivered_quantity': order.get('delivered_quantity', 0),
-                    'coupon_discount_points': applied_discount_points,
-                    'coupon_discount_pl': applied_discount_pl,
-                    'used_coupon_ids': used_coupon_ids,
-                    'final_price': final_price,
-                    'rate_used': current_rate
-                })
-            else:
-                update_user_pl_balance(username, final_price, 'mall_purchase_refund', order_id)
                 return jsonify({'error': '发货失败，请稍后重试'}), 500
     return jsonify({'error': '不支持的支付方式'}), 400
 
@@ -8104,8 +7570,7 @@ def buy_point_code():
     user_data = users.get(username, {})
     original_price = 1.2
     final_price = get_discounted_price(original_price, username)
-    use_pl = request.get_json().get('use_pl', False)
-    payment_method = 'pl' if use_pl else 'points'
+    payment_method = 'points'
     can_add, msg = check_user_code_limit(username)
     if not can_add:
         return jsonify({'error': msg}), 400
@@ -8132,8 +7597,7 @@ def buy_premium_point_code():
     user_data = users.get(username, {})
     original_price = 3.5
     final_price = get_discounted_price(original_price, username)
-    use_pl = request.get_json().get('use_pl', False)
-    payment_method = 'pl' if use_pl else 'points'
+    payment_method = 'points'
     can_add, msg = check_user_code_limit(username)
     if not can_add:
         return jsonify({'error': msg}), 400
@@ -8160,8 +7624,7 @@ def buy_special_point_code():
     user_data = users.get(username, {})
     original_price = 20
     final_price = get_discounted_price(original_price, username)
-    use_pl = request.get_json().get('use_pl', False)
-    payment_method = 'pl' if use_pl else 'points'
+    payment_method = 'points'
     can_add, msg = check_user_code_limit(username)
     if not can_add:
         return jsonify({'error': msg}), 400
@@ -8191,8 +7654,7 @@ def buy_makeup_code():
         return jsonify({'error': '补签卡永久限购3次，您已使用完所有次数'}), 400
     original_price = 200
     final_price = get_discounted_price(original_price, username)
-    use_pl = request.get_json().get('use_pl', False)
-    payment_method = 'pl' if use_pl else 'points'
+    payment_method = 'points'
     can_add, msg = check_user_code_limit(username)
     if not can_add:
         return jsonify({'error': msg}), 400
@@ -8229,8 +7691,7 @@ def buy_gamblers_code():
         return jsonify({'error': f'赌神卡单日限购3次，今日已购买{purchase_count}次'}), 400
     original_price = 100
     final_price = get_discounted_price(original_price, username)
-    use_pl = request.get_json().get('use_pl', False)
-    payment_method = 'pl' if use_pl else 'points'
+    payment_method = 'points'
     can_add, msg = check_user_code_limit(username)
     if not can_add:
         return jsonify({'error': msg}), 400
@@ -8267,50 +7728,11 @@ def buy_box_code():
         return jsonify({'error': f'盲盒卡单日限购5次，今日已购买{purchase_count}次'}), 400
     original_price = 28.8
     final_price = get_discounted_price(original_price, username)
-    use_pl = request.get_json().get('use_pl', False)
-    payment_method = 'pl' if use_pl else 'points'
+    payment_method = 'points'
     can_add, msg = check_user_code_limit(username)
     if not can_add:
         return jsonify({'error': msg}), 400
     order_id = create_order(username, '盲盒卡', final_price, payment_method, 'box_code', 'box')
-    response_time = int((time.time() - start_time) * 1000)
-    return jsonify({
-        'success': True,
-        'order_id': order_id,
-        'payment_method': payment_method,
-        'redirect_url': f'/pay/{order_id}',
-        'originalPrice': original_price,
-        'finalPrice': final_price,
-        'savedPoints': original_price - final_price if is_new_user(username) else 0,
-        'responseTime': response_time
-    })
-
-@app.route('/api/buy-plcard-code', methods=['POST'])
-@csrf_protect
-@mall_access_required
-@identity_required
-def buy_plcard_code():
-    start_time = time.time()
-    username = session['user']['username']
-    user_data = users.get(username, {})
-    today = datetime.now().strftime('%Y-%m-%d')
-    last_purchase_date = user_data.get('last_plcard_purchase_date', '')
-    purchase_count = user_data.get('plcard_code_purchase_count', 0)
-    if last_purchase_date != today:
-        purchase_count = 0
-        user_data['plcard_code_purchase_count'] = 0
-        user_data['last_plcard_purchase_date'] = today
-        save_users()
-    if purchase_count >= 10:
-        return jsonify({'error': f'普通PL随机卡单日限购10次，今日已购买{purchase_count}次'}), 400
-    original_price = 35.8
-    final_price = get_discounted_price(original_price, username)
-    use_pl = request.get_json().get('use_pl', False)
-    payment_method = 'pl' if use_pl else 'points'
-    can_add, msg = check_user_code_limit(username)
-    if not can_add:
-        return jsonify({'error': msg}), 400
-    order_id = create_order(username, '普通PL随机卡', final_price, payment_method, 'plcard_code', 'plcard')
     response_time = int((time.time() - start_time) * 1000)
     return jsonify({
         'success': True,
@@ -8333,8 +7755,7 @@ def buy_premium_boost_code():
     user_data = users.get(username, {})
     original_price = 15.6
     final_price = get_discounted_price(original_price, username)
-    use_pl = request.get_json().get('use_pl', False)
-    payment_method = 'pl' if use_pl else 'points'
+    payment_method = 'points'
     can_add, msg = check_user_code_limit(username)
     if not can_add:
         return jsonify({'error': msg}), 400
@@ -8417,11 +7838,10 @@ def use_box_code():
         del box_codes[box_code]
         save_box_codes()
         return jsonify({'error': '盲盒卡密已过期（48小时有效）'}), 400
-    possible_types = ['point_code', 'premium_point_code', 'special_point_code', 'gamblers_code', 'premium_boost_code', 'plcard_code']
+    possible_types = ['point_code', 'premium_point_code', 'special_point_code', 'gamblers_code', 'premium_boost_code']
     chosen_type = random.choice(possible_types)
     type_map = {
         'point_code': ('point_code', generate_point_code, '普通积分卡密', point_codes, save_point_codes),
-        'plcard_code': ('plcard_code', generate_plcard_code, 'PL随机卡', plcard_codes, save_plcard_codes),
         'premium_boost_code': ('premium_boost_code', generate_premium_boost_code, '高级积分加成卡密', premium_boost_codes, save_premium_boost_codes),
         'premium_point_code': ('premium_point_code', generate_premium_point_code, '高级积分卡密', premium_point_codes, save_premium_point_codes),
         'special_point_code': ('special_point_code', generate_special_point_code, '特殊积分卡密', special_point_codes, save_special_point_codes),
@@ -8456,44 +7876,6 @@ def use_box_code():
         'success': True,
         'message': f'盲盒开启成功！获得{title}，已发送至邮箱',
         'reward_type': chosen_type,
-        'responseTime': response_time
-    })
-
-@app.route('/api/use-plcard-code', methods=['POST'])
-@csrf_protect
-@login_required
-@identity_required
-def use_plcard_code():
-    start_time = time.time()
-    username = session['user']['username']
-    data = request.get_json()
-    plcard_code = data.get('plcardCode', '').strip().upper()
-    if not plcard_code:
-        return jsonify({'error': '请输入普通PL随机卡密'}), 400
-    cleanup_all_expired_data()
-    code_data = plcard_codes.get(plcard_code)
-    if not code_data:
-        return jsonify({'error': '普通PL随机卡密无效'}), 400
-    if code_data.get('used'):
-        return jsonify({'error': '卡密已被使用'}), 400
-    if code_data.get('recycled'):
-        return jsonify({'error': '卡密已被回收'}), 400
-    if code_data.get('username') != username:
-        return jsonify({'error': '卡密不属于当前用户'}), 400
-    current_time = int(time.time() * 1000)
-    if (current_time - code_data.get('createdAt', 0)) > 86400000:
-        del plcard_codes[plcard_code]
-        save_plcard_codes()
-        return jsonify({'error': '卡密已过期（24小时有效）'}), 400
-    pl_amount = round(random.uniform(1, 10), 4)
-    update_user_pl_balance(username, pl_amount, 'plcard_reward', plcard_code)
-    del plcard_codes[plcard_code]
-    save_plcard_codes()
-    response_time = int((time.time() - start_time) * 1000)
-    return jsonify({
-        'success': True,
-        'plEarned': pl_amount,
-        'message': f'使用成功！获得{pl_amount}PL',
         'responseTime': response_time
     })
 
@@ -8658,7 +8040,7 @@ def recycle_code():
     data = request.get_json()
     code = data.get('code', '').strip().upper()
     code_type = data.get('type', '')
-    if not code or code_type not in ['point', 'premium_point', 'special_point', 'plcard', 'premium_boost']:
+    if not code or code_type not in ['point', 'premium_point', 'special_point', 'premium_boost']:
         return jsonify({'error': '无效的请求参数'}), 400
     cleanup_all_expired_data()
     code_data = None
@@ -8668,8 +8050,6 @@ def recycle_code():
         code_data = premium_point_codes.get(code)
     elif code_type == 'special_point':
         code_data = special_point_codes.get(code)
-    elif code_type == 'plcard':
-        code_data = plcard_codes.get(code)
     elif code_type == 'premium_boost':
         code_data = premium_boost_codes.get(code)
     if not code_data:
@@ -8689,8 +8069,6 @@ def recycle_code():
         return jsonify({'error': '卡密已过期，无法回收'}), 400
     if code_type == 'special_point' and (current_time - code_data.get('createdAt', 0)) > 172800000:
         return jsonify({'error': '卡密已过期，无法回收'}), 400
-    if code_type == 'plcard' and (current_time - code_data.get('createdAt', 0)) > 86400000:
-        return jsonify({'error': '卡密已过期，无法回收'}), 400
     if code_type == 'premium_boost' and (current_time - code_data.get('createdAt', 0)) > 172800000:
         return jsonify({'error': '卡密已过期，无法回收'}), 400
     if code_type == 'premium_point':
@@ -8699,8 +8077,6 @@ def recycle_code():
         original_price = 1.2
     elif code_type == 'special_point':
         original_price = 20
-    elif code_type == 'plcard':
-        original_price = 35.8
     else:
         original_price = 15.6
     recycle_price = round(original_price * 0.1, 2)
@@ -8716,8 +8092,6 @@ def recycle_code():
         save_premium_point_codes()
     elif code_type == 'special_point':
         save_special_point_codes()
-    elif code_type == 'plcard':
-        save_plcard_codes()
     elif code_type == 'premium_boost':
         save_premium_boost_codes()
     invalidate_user_caches(username)
@@ -8813,7 +8187,6 @@ def get_inventory():
     user_makeup_codes = []
     user_gamblers_codes = []
     user_box_codes = []
-    user_plcard_codes = []
     user_premium_boost_codes = []
     current_time = int(time.time() * 1000)
     for code, data in point_codes.items():
@@ -8882,17 +8255,6 @@ def get_inventory():
                     'adminGranted': data.get('adminGranted', False),
                     'recyclable': False
                 })
-    for code, data in plcard_codes.items():
-        if data.get('username') == username and not data.get('used', False) and not data.get('recycled', False):
-            expires_in = 24 - (current_time - data.get('createdAt', 0)) / 3600000
-            if expires_in > 0:
-                user_plcard_codes.append({
-                    'code': code,
-                    'expiresIn': round(expires_in, 1),
-                    'type': 'plcard',
-                    'adminGranted': data.get('adminGranted', False),
-                    'recyclable': not data.get('adminGranted', False)
-                })
     for code, data in premium_boost_codes.items():
         if data.get('username') == username and not data.get('used', False) and not data.get('recycled', False):
             expires_in = 48 - (current_time - data.get('createdAt', 0)) / 3600000
@@ -8931,13 +8293,6 @@ def get_inventory():
         user_data['box_code_purchase_count'] = 0
         user_data['last_box_purchase_date'] = today
         save_users()
-    last_plcard_purchase = user_data.get('last_plcard_purchase_date', '')
-    plcard_purchase_count = user_data.get('plcard_code_purchase_count', 0)
-    if last_plcard_purchase != today:
-        plcard_purchase_count = 0
-        user_data['plcard_code_purchase_count'] = 0
-        user_data['last_plcard_purchase_date'] = today
-        save_users()
     mail_count = sum(1 for a in mail_attachments.values() if a.get('username') == username and not a.get('claimed', False))
     fund_balance = get_user_fund_balance(username)
     total_points_with_fund = user_data.get('totalPoints', 0) + fund_balance
@@ -8951,7 +8306,6 @@ def get_inventory():
         'makeupCodes': user_makeup_codes,
         'gamblersCodes': user_gamblers_codes,
         'boxCodes': user_box_codes,
-        'plcardCodes': user_plcard_codes,
         'premiumBoostCodes': user_premium_boost_codes,
         'isNewUser': is_new_user(username),
         'bonusPeriod': is_bonus_period(),
@@ -8963,8 +8317,6 @@ def get_inventory():
         'gamblersMaxCount': 3,
         'boxPurchaseCount': box_purchase_count,
         'boxMaxCount': 5,
-        'plcardPurchaseCount': plcard_purchase_count,
-        'plcardMaxCount': 10,
         'mailCount': mail_count,
         'fundBalance': fund_balance,
         'totalPointsWithFund': total_points_with_fund,
@@ -9124,327 +8476,6 @@ def claim_daily_bonus():
                     'responseTime': response_time
                 })
     return jsonify({'error': '奖励卡密已失效'}), 400
-
-@app.route('/api/pl/rate', methods=['GET'])
-@cached_api(ttl=2, key_prefix='pl_rate', user_scoped=False)
-def get_pl_rate():
-    rate = get_current_pl_rate()
-    current_time = int(time.time())
-    current_period = get_current_period()
-    next_period_start = (current_period + 1) * PL_FLUCTUATION_INTERVAL
-    next_update_in = max(0, next_period_start - current_time)
-    last_update = pl_rate_data.get('last_update', 0)
-    is_refreshing = False
-    if current_time - last_update < 3:
-        is_refreshing = True
-    return jsonify({
-        'rate': rate,
-        'min_rate': PL_MIN_RATE,
-        'max_rate': PL_MAX_RATE,
-        'next_update': next_period_start,
-        'next_update_in': next_update_in,
-        'last_update': last_update,
-        'is_refreshing': is_refreshing,
-        'server_time': current_time
-    })
-
-@app.route('/api/pl/balance', methods=['GET'])
-@login_required
-def get_pl_balance():
-    username = session['user']['username']
-    balance = get_user_pl_balance(username)
-    user_pl_data = user_pl_balances.get(username, {})
-    return jsonify({
-        'balance': balance,
-        'total_earned': user_pl_data.get('total_earned', 0),
-        'total_spent': user_pl_data.get('total_spent', 0)
-    })
-
-@app.route('/api/pl/exchange/points-to-pl', methods=['POST'])
-@csrf_protect
-@login_required
-@identity_required
-def exchange_points_to_pl_api():
-    start_time = time.time()
-    username = session['user']['username']
-    data = request.get_json()
-    points_amount = data.get('points', 0)
-    if points_amount <= 0:
-        return jsonify({'error': '请输入有效的积分数量'}), 400
-    result, error = exchange_points_to_pl(username, points_amount)
-    if error:
-        return jsonify({'error': error}), 400
-    response_time = int((time.time() - start_time) * 1000)
-    return jsonify({
-        'success': True,
-        'data': result,
-        'responseTime': response_time
-    })
-
-@app.route('/api/pl/exchange/pl-to-points', methods=['POST'])
-@csrf_protect
-@login_required
-@identity_required
-def exchange_pl_to_points_api():
-    start_time = time.time()
-    username = session['user']['username']
-    data = request.get_json()
-    pl_amount = data.get('pl', 0)
-    if pl_amount <= 0:
-        return jsonify({'error': '请输入有效的PL数量'}), 400
-    result, error = exchange_pl_to_points(username, pl_amount)
-    if error:
-        return jsonify({'error': error}), 400
-    response_time = int((time.time() - start_time) * 1000)
-    return jsonify({
-        'success': True,
-        'data': result,
-        'responseTime': response_time
-    })
-
-@app.route('/api/pl/transfer', methods=['POST'])
-@csrf_protect
-@limiter.limit(RATE_LIMITS['transfer_pl'])
-@login_required
-@identity_required
-def transfer_pl_api():
-    start_time = time.time()
-    username = session['user']['username']
-    data = request.get_json()
-    target_username = data.get('target_username', '').strip()
-    amount = float(data.get('amount', 0))
-    password = data.get('password', '')
-    if not target_username:
-        return jsonify({'error': '请输入对方用户名'}), 400
-    if amount <= 0:
-        return jsonify({'error': '请输入有效的转账金额'}), 400
-    if amount < 0.1:
-        return jsonify({'error': '转账金额不能低于0.1PL'}), 400
-    if not password:
-        return jsonify({'error': '请输入账号密码'}), 400
-    if not has_pay_password(username):
-        return jsonify({'error': '请先设置支付密码'}), 400
-    result, error = transfer_pl(username, target_username, amount, password)
-    if error:
-        return jsonify({'error': error}), 400
-    response_time = int((time.time() - start_time) * 1000)
-    return jsonify({
-        'success': True,
-        'data': result,
-        'responseTime': response_time
-    })
-
-@app.route('/api/pl/transfer/confirm', methods=['POST'])
-@csrf_protect
-@login_required
-@identity_required
-def confirm_transfer_pl_api():
-    start_time = time.time()
-    username = session['user']['username']
-    data = request.get_json()
-    target_username = data.get('target_username', '').strip()
-    amount = float(data.get('amount', 0))
-    pay_password = data.get('pay_password', '')
-    if not target_username or not amount or not pay_password:
-        return jsonify({'error': '请填写完整信息'}), 400
-    if not verify_pay_password(username, pay_password):
-        return jsonify({'error': '支付密码错误'}), 400
-    current_balance = get_user_pl_balance(username)
-    if current_balance < amount:
-        return jsonify({'error': f'PL余额不足，需要{amount}PL'}), 400
-    result, error = transfer_pl(username, target_username, amount, users[username].get('password', ''))
-    if error:
-        return jsonify({'error': error}), 400
-    response_time = int((time.time() - start_time) * 1000)
-    return jsonify({
-        'success': True,
-        'data': result,
-        'responseTime': response_time
-    })
-
-@app.route('/api/pl/transfer/create-order', methods=['POST'])
-@csrf_protect
-@login_required
-@identity_required
-def create_transfer_order():
-    start_time = time.time()
-    username = session['user']['username']
-    data = request.get_json()
-    target_username = data.get('target_username', '').strip()
-    amount = float(data.get('amount', 0))
-    if not target_username:
-        return jsonify({'error': '请输入对方用户名'}), 400
-    if target_username not in users:
-        return jsonify({'error': '对方用户不存在'}), 400
-    if target_username == username:
-        return jsonify({'error': '不能转账给自己'}), 400
-    if amount <= 0:
-        return jsonify({'error': '请输入有效的转账金额'}), 400
-    if amount < 0.1:
-        return jsonify({'error': '转账金额不能低于0.1PL'}), 400
-    current_balance = get_user_pl_balance(username)
-    if current_balance < amount:
-        return jsonify({'error': f'PL余额不足，需要{amount}PL，当前余额{current_balance}PL'}), 400
-    if not has_pay_password(username):
-        return jsonify({'error': '请先设置支付密码'}), 400
-    order_id = generate_order_id('transfer')
-    product_number = get_product_number('transfer')
-    orders[order_id] = {
-        'order_id': order_id,
-        'username': username,
-        'product_name': f'PL转账至{target_username}',
-        'product_price': amount,
-        'product_id': 'pl_transfer',
-        'product_type': 'pl_transfer',
-        'product_number': product_number,
-        'payment_method': 'pl',
-        'status': 'pending',
-        'created_at': int(time.time() * 1000),
-        'paid_at': 0,
-        'anti_fake_code': generate_anti_fake_code(),
-        'quantity': 1,
-        'original_price': amount,
-        'order_type': 'pl_transfer',
-        'transfer_target': target_username,
-        'transfer_amount': amount
-    }
-    save_orders()
-    response_time = int((time.time() - start_time) * 1000)
-    return jsonify({
-        'success': True,
-        'order_id': order_id,
-        'message': '转账订单已创建，请前往支付页面完成支付',
-        'responseTime': response_time
-    })
-
-@app.route('/api/pl/transfers', methods=['GET'])
-@login_required
-def get_pl_transfers():
-    username = session['user']['username']
-    page = request.args.get('page', 1, type=int)
-    per_page = request.args.get('per_page', 20, type=int)
-    transfer_type = request.args.get('type', 'all')
-    records = []
-    total_outgoing = 0
-    total_incoming = 0
-    total_coupon_saved = 0
-    for tid, transfer in pl_transfers.items():
-        is_from = transfer.get('from_username') == username
-        is_to = transfer.get('to_username') == username
-        if not is_from and not is_to:
-            continue
-        if transfer_type == 'outgoing' and not is_from:
-            continue
-        if transfer_type == 'incoming' and not is_to:
-            continue
-        amount = transfer.get('amount', 0)
-        actual_paid = transfer.get('actual_paid', amount)
-        coupon_discount = transfer.get('coupon_discount', 0)
-        direction = 'outgoing' if is_from else 'incoming'
-        if direction == 'outgoing':
-            total_outgoing += amount
-            total_coupon_saved += coupon_discount
-        else:
-            total_incoming += amount
-        records.append({
-            'id': tid,
-            'from_username': transfer.get('from_username'),
-            'to_username': transfer.get('to_username'),
-            'direction': direction,
-            'amount': round(amount, 4),
-            'actual_paid': round(actual_paid, 4),
-            'coupon_discount': round(coupon_discount, 4),
-            'rate': transfer.get('rate', 0),
-            'timestamp': transfer.get('timestamp', 0),
-            'status': transfer.get('status', 'completed')
-        })
-    records.sort(key=lambda x: -x.get('timestamp', 0))
-    total = len(records)
-    start = (page - 1) * per_page
-    end = start + per_page
-    paginated = records[start:end]
-    return jsonify({
-        'records': paginated,
-        'total': total,
-        'page': page,
-        'per_page': per_page,
-        'total_pages': (total + per_page - 1) // per_page if total > 0 else 1,
-        'summary': {
-            'total_outgoing': round(total_outgoing, 4),
-            'total_incoming': round(total_incoming, 4),
-            'total_coupon_saved': round(total_coupon_saved, 4)
-        }
-    })
-
-@app.route('/api/pl/history', methods=['GET'])
-@login_required
-def get_pl_history():
-    username = session['user']['username']
-    page = request.args.get('page', 1, type=int)
-    per_page = request.args.get('per_page', 20, type=int)
-    records = []
-    for rid, record in pl_exchange_records.items():
-        if record.get('username') == username:
-            records.append({
-                'id': rid,
-                'amount': record.get('amount', 0),
-                'operation_type': record.get('operation_type', ''),
-                'rate': record.get('rate', 0),
-                'timestamp': record.get('timestamp', 0)
-            })
-    records.sort(key=lambda x: -x.get('timestamp', 0))
-    total = len(records)
-    start = (page - 1) * per_page
-    end = start + per_page
-    return jsonify({
-        'records': records[start:end],
-        'total': total,
-        'page': page,
-        'per_page': per_page,
-        'total_pages': (total + per_page - 1) // per_page if total > 0 else 1
-    })
-
-@app.route('/api/pl/history/clear', methods=['DELETE'])
-@csrf_protect
-@login_required
-def clear_pl_history():
-    start_time = time.time()
-    username = session['user']['username']
-    exchange_records_to_remove = []
-    for rid, record in pl_exchange_records.items():
-        if record.get('username') == username:
-            exchange_records_to_remove.append(rid)
-    for rid in exchange_records_to_remove:
-        del pl_exchange_records[rid]
-    save_pl_exchange_records()
-    transfer_records_to_remove = []
-    for tid, transfer in pl_transfers.items():
-        if transfer.get('from_username') == username or transfer.get('to_username') == username:
-            transfer_records_to_remove.append(tid)
-    for tid in transfer_records_to_remove:
-        del pl_transfers[tid]
-    save_pl_transfers()
-    total_deleted = len(exchange_records_to_remove) + len(transfer_records_to_remove)
-    response_time = int((time.time() - start_time) * 1000)
-    return jsonify({
-        'success': True,
-        'message': f'已清空 {total_deleted} 条操作记录',
-        'deleted_count': total_deleted,
-        'responseTime': response_time
-    })
-
-@app.route('/api/pl/rate-history', methods=['GET'])
-@login_required
-def get_pl_rate_history():
-    limit = request.args.get('limit', 100, type=int)
-    history = pl_rate_data.get('rate_history', [])
-    history = sorted(history, key=lambda x: -x.get('timestamp', 0))
-    return jsonify({
-        'history': history[:limit],
-        'current_rate': get_current_pl_rate()
-    })
-
-@app.route('/api/pool/status', methods=['GET'])
 @login_required
 def get_pool_status_api():
     username = session['user']['username']
@@ -9733,7 +8764,6 @@ def do_claim_mail_attachment(attachment_id, username):
         'makeup_code': (makeup_codes, save_makeup_codes, 'makeup'),
         'gamblers_code': (gamblers_codes, save_gamblers_codes, 'gamblers'),
         'box_code': (box_codes, save_box_codes, 'box'),
-        'plcard_code': (plcard_codes, save_plcard_codes, 'plcard'),
         'premium_boost_code': (premium_boost_codes, save_premium_boost_codes, 'premium_boost')
     }
     if attachment_type == 'combined_reward':
@@ -9872,7 +8902,6 @@ def do_claim_mail_attachment_with_message(attachment_id, username):
         'makeup_code': '补签卡',
         'gamblers_code': '赌神积分卡密',
         'box_code': '盲盒卡',
-        'plcard_code': '普通PL随机卡',
         'premium_boost_code': '高级加成卡',
         'coupon': '优惠券'
     }
@@ -10017,9 +9046,6 @@ def register():
         'last_gamblers_purchase_date': '',
         'box_code_purchase_count': 0,
         'last_box_purchase_date': '',
-        'plcard_code_purchase_count': 0,
-        'lastSplashShown': 0,
-        'last_plcard_purchase_date': '',
         'email_verified': False,
         'email_verified_at': 0,
         'email_changed': False,
@@ -10032,11 +9058,6 @@ def register():
         'github_avatar': '',
         'github_bound_at': 0,
         'github_access_token': '',
-        'lolia_id': '',
-        'lolia_username': '',
-        'lolia_avatar': '',
-        'lolia_bound_at': 0,
-        'lolia_access_token': '',
         'membership': {
             'is_member': False,
             'activated_at': 0,
@@ -10114,13 +9135,6 @@ def check_auth():
                 user_data['box_code_purchase_count'] = 0
                 user_data['last_box_purchase_date'] = today
                 save_users()
-            last_plcard_purchase = user_data.get('last_plcard_purchase_date', '')
-            plcard_purchase_count = user_data.get('plcard_code_purchase_count', 0)
-            if last_plcard_purchase != today:
-                plcard_purchase_count = 0
-                user_data['plcard_code_purchase_count'] = 0
-                user_data['last_plcard_purchase_date'] = today
-                save_users()
             mail_count = sum(1 for a in mail_attachments.values() if a.get('username') == username and not a.get('claimed', False))
             fund_balance = get_user_fund_balance(username)
             total_points_with_fund = user_data.get('totalPoints', 0) + fund_balance
@@ -10154,12 +9168,6 @@ def check_auth():
                 'gamblersMaxCount': 3,
                 'boxPurchaseCount': box_purchase_count,
                 'boxMaxCount': 5,
-                'lolia_id': user_data.get('lolia_id', ''),
-                'lolia_username': user_data.get('lolia_username', ''),
-                'lolia_avatar': user_data.get('lolia_avatar', ''),
-                'lolia_bound': bool(user_data.get('lolia_id', '')),
-                'plcardPurchaseCount': plcard_purchase_count,
-                'plcardMaxCount': 10,
                 'mailCount': mail_count,
                 'effectivePoints': effective_points,
                 'priceMultiplier': price_multiplier,
@@ -10462,11 +9470,6 @@ def github_register():
         'github_avatar': pending.get('github_avatar', ''),
         'github_bound_at': int(time.time() * 1000),
         'github_access_token': pending.get('access_token', ''),
-        'lolia_id': '',
-        'lolia_username': '',
-        'lolia_avatar': '',
-        'lolia_bound_at': 0,
-        'lolia_access_token': '',
         'totalPoints': 0,
         'unlimitedPoints': 0,
         'dailyEarnedPoints': 0,
@@ -10484,9 +9487,6 @@ def github_register():
         'last_gamblers_purchase_date': '',
         'box_code_purchase_count': 0,
         'last_box_purchase_date': '',
-        'plcard_code_purchase_count': 0,
-        'lastSplashShown': 0,
-        'last_plcard_purchase_date': '',
         'email_verified': True,
         'email_verified_at': int(time.time() * 1000),
         'email_changed': False,
@@ -10512,7 +9512,7 @@ def github_register():
     new_csrf = secrets.token_hex(32)
     session['_csrf_token'] = new_csrf
     session.permanent = True
-    return jsonify({
+    resp = jsonify({
         'success': True,
         'username': username,
         'message': '注册成功'
@@ -10655,425 +9655,6 @@ def complete_github_bind():
         'success': True,
         'message': 'GitHub账号绑定成功',
         'github_username': pending.get('github_username', '')
-    })
-
-@app.route('/api/lolia/status', methods=['GET'])
-def lolia_oauth_status():
-    return jsonify({
-        'configured': bool(LOLIA_CLIENT_ID and LOLIA_CLIENT_SECRET),
-        'redirect_uri': LOLIA_REDIRECT_URI
-    })
-
-
-@app.route('/api/lolia/login', methods=['GET'])
-def lolia_login():
-    if not LOLIA_CLIENT_ID or not LOLIA_CLIENT_SECRET:
-        return jsonify({'error': 'Lolia登录未配置，请联系管理员'}), 503
-    if request.args.get('bind') == '1' and 'user' in session:
-        session['lolia_bind_intent'] = True
-    else:
-        session.pop('lolia_bind_intent', None)
-    state = secrets.token_urlsafe(24)
-    session['lolia_oauth_state'] = state
-    params = {
-        'client_id': LOLIA_CLIENT_ID,
-        'redirect_uri': LOLIA_REDIRECT_URI,
-        'response_type': 'code',
-        'scope': 'user.info',
-        'state': state
-    }
-    auth_url = LOLIA_AUTHORIZE_URL + '?' + urlencode(params)
-    return redirect(auth_url)
-
-
-@app.route('/api/lolia/callback', methods=['GET'])
-def lolia_callback():
-    if not LOLIA_CLIENT_ID or not LOLIA_CLIENT_SECRET:
-        return jsonify({'error': 'Lolia登录未配置，请联系管理员'}), 503
-    error = request.args.get('error', '')
-    if error:
-        resp = make_response('<html><body><script>alert("Lolia授权被拒绝或失败");window.location.href="/login.html";</script></body></html>')
-        resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-        return resp
-    code = request.args.get('code', '')
-    state = request.args.get('state', '')
-    expected_state = session.pop('lolia_oauth_state', '')
-    if not code:
-        return jsonify({'error': '缺少授权码'}), 400
-    if not expected_state or not hmac.compare_digest(state, expected_state):
-        return jsonify({'error': 'state校验失败，请重新授权'}), 400
-    try:
-        token_payload = {
-            'grant_type': 'authorization_code',
-            'code': code,
-            'redirect_uri': LOLIA_REDIRECT_URI,
-            'client_id': LOLIA_CLIENT_ID,
-            'client_secret': LOLIA_CLIENT_SECRET
-        }
-        token_resp = requests.post(
-            LOLIA_TOKEN_URL,
-            data=token_payload,
-            headers={'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded'},
-            timeout=15
-        )
-        if token_resp.status_code != 200:
-            log.error(f"Lolia token exchange failed: {token_resp.status_code} {token_resp.text[:300]}")
-            resp = make_response('<html><body><script>alert("Lolia令牌交换失败，请重试");window.location.href="/login.html";</script></body></html>')
-            resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-            return resp
-        token_data = token_resp.json()
-        access_token = token_data.get('access_token', '')
-        if not access_token:
-            log.error(f"Lolia token response missing access_token: {token_data}")
-            resp = make_response('<html><body><script>alert("Lolia返回的令牌无效");window.location.href="/login.html";</script></body></html>')
-            resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-            return resp
-        user_resp = requests.get(
-            LOLIA_USERINFO_URL,
-            headers={'Authorization': f'Bearer {access_token}', 'Accept': 'application/json'},
-            timeout=15
-        )
-        if user_resp.status_code != 200:
-            log.error(f"Lolia userinfo failed: {user_resp.status_code} {user_resp.text[:300]}")
-            resp = make_response('<html><body><script>alert("获取Lolia用户信息失败");window.location.href="/login.html";</script></body></html>')
-            resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-            return resp
-        user_info = user_resp.json()
-        lolia_user = user_info.get('data', user_info) if isinstance(user_info, dict) else {}
-        lolia_id = str(lolia_user.get('id', '') or lolia_user.get('uid', '') or lolia_user.get('user_id', ''))
-        lolia_login_name = lolia_user.get('username', '') or lolia_user.get('name', '') or lolia_user.get('nickname', '')
-        lolia_avatar = lolia_user.get('avatar', '') or lolia_user.get('avatar_url', '') or lolia_user.get('headimg', '')
-        lolia_email = (lolia_user.get('email', '') or '').strip().lower()
-        if not lolia_id:
-            log.error(f"Lolia userinfo missing id: {user_info}")
-            resp = make_response('<html><body><script>alert("Lolia用户信息无效");window.location.href="/login.html";</script></body></html>')
-            resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-            return resp
-        bind_intent = session.pop('lolia_bind_intent', False)
-        current_username = session.get('user', {}).get('username')
-        found_username = None
-        for uname, udata in users.items():
-            if udata.get('lolia_id') == lolia_id:
-                found_username = uname
-                break
-        if bind_intent and current_username and current_username in users:
-            session_token = session.get('login_token', '')
-            if not validate_login_token(current_username, session_token):
-                session.clear()
-                session['_csrf_token'] = secrets.token_hex(32)
-                resp = make_response('<html><body><script>alert("您的账号已在其他设备登录，当前会话已失效");window.location.href="/login.html";</script></body></html>')
-                resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-                return resp
-            if found_username and found_username != current_username:
-                resp = make_response('<html><body><script>alert("该Lolia账号已绑定到其他用户");window.location.href="/player_center.html";</script></body></html>')
-                resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-                return resp
-            user_data = users[current_username]
-            user_data['lolia_id'] = lolia_id
-            user_data['lolia_username'] = lolia_login_name
-            user_data['lolia_avatar'] = lolia_avatar
-            user_data['lolia_bound_at'] = int(time.time() * 1000)
-            user_data['lolia_access_token'] = access_token
-            save_users()
-            session.pop('lolia_pending', None)
-            invalidate_user_caches(current_username)
-            resp = make_response('<html><body><script>window.location.href="/player_center.html?lolia_bound=1";</script></body></html>')
-            resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-            return resp
-        if found_username:
-            if is_login_restricted(found_username):
-                resp = make_response('<html><body><script>alert("账号已被限制登录，请联系管理员");window.location.href="/login.html";</script></body></html>')
-                resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-                return resp
-            login_token = issue_login_token(found_username)
-            if not login_token:
-                resp = make_response('<html><body><script>alert("登录失败，请重试");window.location.href="/login.html";</script></body></html>')
-                resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-                return resp
-            session.clear()
-            session['user'] = {'username': found_username}
-            session['login_token'] = login_token
-            new_csrf = secrets.token_hex(32)
-            session['_csrf_token'] = new_csrf
-            session.permanent = True
-            users[found_username]['lastLoginDate'] = datetime.now().strftime('%Y-%m-%d')
-            users[found_username]['lolia_username'] = lolia_login_name
-            users[found_username]['lolia_avatar'] = lolia_avatar
-            users[found_username]['lolia_access_token'] = access_token
-            save_users()
-            invalidate_user_caches(found_username)
-            resp = make_response('<html><body><script>window.location.href="/";</script></body></html>')
-            resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-            resp.set_cookie('csrf_token', new_csrf, max_age=CSRF_TOKEN_TTL, path='/', samesite='Strict', secure=request.is_secure)
-            return resp
-        if lolia_email:
-            matched_username = None
-            for uname, udata in users.items():
-                if (udata.get('email') or '').strip().lower() == lolia_email:
-                    matched_username = uname
-                    break
-            if matched_username:
-                if is_login_restricted(matched_username):
-                    resp = make_response('<html><body><script>alert("账号已被限制登录，请联系管理员");window.location.href="/login.html";</script></body></html>')
-                    resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-                    return resp
-                user_data = users[matched_username]
-                old_lolia_id = user_data.get('lolia_id', '')
-                if old_lolia_id and old_lolia_id != lolia_id:
-                    log.info(f"User {matched_username} lolia binding replaced by email match: {old_lolia_id} -> {lolia_id}")
-                user_data['lolia_id'] = lolia_id
-                user_data['lolia_username'] = lolia_login_name
-                user_data['lolia_avatar'] = lolia_avatar
-                user_data['lolia_bound_at'] = int(time.time() * 1000)
-                user_data['lolia_access_token'] = access_token
-                user_data['lastLoginDate'] = datetime.now().strftime('%Y-%m-%d')
-                save_users()
-                login_token = issue_login_token(matched_username)
-                if not login_token:
-                    resp = make_response('<html><body><script>alert("登录失败，请重试");window.location.href="/login.html";</script></body></html>')
-                    resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-                    return resp
-                session.clear()
-                session['user'] = {'username': matched_username}
-                session['login_token'] = login_token
-                new_csrf = secrets.token_hex(32)
-                session['_csrf_token'] = new_csrf
-                session.permanent = True
-                invalidate_user_caches(matched_username)
-                resp = make_response('<html><body><script>window.location.href="/";</script></body></html>')
-                resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-                resp.set_cookie('csrf_token', new_csrf, max_age=CSRF_TOKEN_TTL, path='/', samesite='Strict', secure=request.is_secure)
-                return resp
-        session['lolia_pending'] = {
-            'lolia_id': lolia_id,
-            'lolia_username': lolia_login_name,
-            'lolia_avatar': lolia_avatar,
-            'lolia_email': lolia_email,
-            'access_token': access_token
-        }
-        resp = make_response('<html><body><script>window.location.href="/login.html?lolia_bind=1";</script></body></html>')
-        resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-        return resp
-    except Exception as e:
-        log.error(f"Lolia callback error: {e}")
-        return jsonify({'error': f'Lolia登录失败: {str(e)}'}), 500
-
-
-@app.route('/api/lolia/pending', methods=['GET'])
-def lolia_pending_info():
-    pending = session.get('lolia_pending')
-    if not pending:
-        return jsonify({'has_pending': False})
-    return jsonify({
-        'has_pending': True,
-        'lolia_username': pending.get('lolia_username', ''),
-        'lolia_avatar': pending.get('lolia_avatar', ''),
-        'lolia_email': pending.get('lolia_email', '')
-    })
-
-
-@app.route('/api/lolia/login-existing', methods=['POST'])
-@csrf_protect
-@limiter.limit('10 per minute')
-def lolia_login_existing():
-    pending = session.get('lolia_pending')
-    if not pending:
-        return jsonify({'error': '未找到Lolia授权信息，请重新授权'}), 400
-    data = request.get_json()
-    username = data.get('username', '').strip()
-    password = data.get('password', '')
-    if not username or not password:
-        return jsonify({'error': '请填写用户名和密码'}), 400
-    user_data = None
-    found_username = None
-    if username in users:
-        found_username = username
-        user_data = users[username]
-    else:
-        for u, d in users.items():
-            if d.get('email') == username.lower():
-                found_username = u
-                user_data = d
-                break
-    if not user_data:
-        return jsonify({'error': '用户名或密码错误'}), 400
-    if not bcrypt.check_password_hash(user_data['password'], password):
-        return jsonify({'error': '用户名或密码错误'}), 400
-    if is_login_restricted(found_username):
-        return jsonify({'error': '账号已被限制登录，请联系管理员'}), 403
-        
-    lolia_id = pending.get('lolia_id', '')
-    for uname, udata in users.items():
-        if udata.get('lolia_id') == lolia_id and uname != found_username:
-            return jsonify({'error': '该Lolia账号已绑定到其他用户'}), 400
-            
-    user_data['lolia_id'] = lolia_id
-    user_data['lolia_username'] = pending.get('lolia_username', '')
-    user_data['lolia_avatar'] = pending.get('lolia_avatar', '')
-    user_data['lolia_bound_at'] = int(time.time() * 1000)
-    user_data['lolia_access_token'] = pending.get('access_token', '')
-    user_data['lastLoginDate'] = datetime.now().strftime('%Y-%m-%d')
-    save_users()
-    
-    login_token = issue_login_token(found_username)
-    if not login_token:
-        return jsonify({'error': '登录失败，请重试'}), 500
-        
-    session.pop('lolia_pending', None)
-    session.clear()
-    session['user'] = {'username': username}
-    session['login_token'] = login_token
-    new_csrf = secrets.token_hex(32)
-    session['_csrf_token'] = new_csrf
-    session.permanent = True
-    invalidate_user_caches(found_username)
-    return jsonify({'success': True, 'username': found_username, 'message': 'Lolia绑定成功并已登录'})
-    resp.set_cookie('csrf_token', new_csrf, max_age=CSRF_TOKEN_TTL, path='/', samesite='Strict', secure=request.is_secure)
-    return resp
-
-
-@app.route('/api/lolia/register', methods=['POST'])
-@csrf_protect
-@limiter.limit('5 per minute')
-def lolia_register():
-    pending = session.get('lolia_pending')
-    if not pending:
-        return jsonify({'error': '未找到Lolia授权信息，请重新授权'}), 400
-    data = request.get_json()
-    username = data.get('username', '').strip()
-    password = data.get('password', '')
-    qq_number = data.get('qq_number', '').strip()
-    email = data.get('email', '').strip().lower()
-    verification_code = data.get('verification_code', '').strip()
-    if not username or not password:
-        return jsonify({'error': '请填写用户名和密码'}), 400
-    if not validate_username(username):
-        return jsonify({'error': '用户名必须为3-20位字符，仅支持字母、数字、下划线、中文'}), 400
-    if username in users:
-        return jsonify({'error': '用户名已被使用'}), 400
-    if not email:
-        return jsonify({'error': '请填写邮箱地址'}), 400
-    if not validate_email(email):
-        return jsonify({'error': '邮箱格式不正确'}), 400
-    for existing_user in users.values():
-        if (existing_user.get('email') or '').strip().lower() == email:
-            return jsonify({'error': '邮箱已被注册'}), 400
-    if not validate_password(password):
-        return jsonify({'error': '密码至少8位，需包含至少两种类型（大小写字母/数字/特殊字符）'}), 400
-    if qq_number and not re.match(r'^\d{5,15}$', qq_number):
-        return jsonify({'error': 'QQ号格式不正确，请输入5-15位数字'}), 400
-    if qq_number:
-        for u, d in users.items():
-            if d.get('qq_number') == qq_number:
-                return jsonify({'error': '该QQ号已被其他用户绑定'}), 400
-    if not verification_code:
-        return jsonify({'error': '请输入邮箱验证码'}), 400
-    success, message = email_service.verify_code(email, verification_code)
-    if not success:
-        return jsonify({'error': message}), 400
-    lolia_id = pending.get('lolia_id', '')
-    for uname, udata in users.items():
-        if udata.get('lolia_id') == lolia_id:
-            return jsonify({'error': '该Lolia账号已绑定到其他用户'}), 400
-    hashed_password = bcrypt.generate_password_hash(password).decode('utf-8')
-    users[username] = {
-        'username': username,
-        'email': email,
-        'password': hashed_password,
-        'qq_number': qq_number,
-        'lolia_id': lolia_id,
-        'lolia_username': pending.get('lolia_username', ''),
-        'lolia_avatar': pending.get('lolia_avatar', ''),
-        'lolia_bound_at': int(time.time() * 1000),
-        'lolia_access_token': pending.get('access_token', ''),
-        'github_id': '',
-        'github_username': '',
-        'github_avatar': '',
-        'github_bound_at': 0,
-        'github_access_token': '',
-        'totalPoints': 0,
-        'unlimitedPoints': 0,
-        'dailyEarnedPoints': 0,
-        'lastEarnedDate': datetime.now().strftime('%Y-%m-%d'),
-        'lastLoginDate': datetime.now().strftime('%Y-%m-%d'),
-        'createdAt': datetime.now().isoformat(),
-        'attendanceTotalDays': 0,
-        'attendanceConsecutiveDays': 0,
-        'lastAttendanceTimestamp': 0,
-        'attendanceClaimedTotalCycles': {},
-        'attendanceClaimedConsecutiveCycles': {},
-        'coupon_usage_count': 0,
-        'makeup_code_used_count': 0,
-        'gamblers_code_purchase_count': 0,
-        'last_gamblers_purchase_date': '',
-        'box_code_purchase_count': 0,
-        'last_box_purchase_date': '',
-        'plcard_code_purchase_count': 0,
-        'lastSplashShown': 0,
-        'last_plcard_purchase_date': '',
-        'email_verified': True,
-        'email_verified_at': int(time.time() * 1000),
-        'email_changed': False,
-        'email_changed_at': 0,
-        'old_email': '',
-        'login_token': '',
-        'login_token_issued_at': 0,
-        'membership': {
-            'is_member': False,
-            'activated_at': 0,
-            'expires_at': 0,
-            'lifetime': True
-        }
-    }
-    save_users()
-    login_token = issue_login_token(username)
-    if not login_token:
-        return jsonify({'error': '注册失败，请重试'}), 500
-    session.pop('lolia_pending', None)
-    session.clear()
-    session['user'] = {'username': username}
-    session['login_token'] = login_token
-    new_csrf = secrets.token_hex(32)
-    session['_csrf_token'] = new_csrf
-    session.permanent = True
-    return jsonify({'success': True, 'username': username, 'message': '注册成功'})
-    resp.set_cookie('csrf_token', new_csrf, max_age=CSRF_TOKEN_TTL, path='/', samesite='Strict', secure=request.is_secure)
-    return resp
-
-
-@app.route('/api/user/unbind-lolia', methods=['POST'])
-@csrf_protect
-@login_required
-def unbind_lolia():
-    username = session['user']['username']
-    user_data = users.get(username)
-    if not user_data:
-        return jsonify({'error': '用户不存在'}), 400
-    if not user_data.get('lolia_id'):
-        return jsonify({'error': '您尚未绑定Lolia账号'}), 400
-    if not has_pay_password(username):
-        return jsonify({'error': '解绑Lolia前请先设置支付密码，以确保账号安全'}), 400
-        
-    user_data['lolia_id'] = ''
-    user_data['lolia_username'] = ''
-    user_data['lolia_avatar'] = ''
-    user_data['lolia_bound_at'] = 0
-    user_data['lolia_access_token'] = ''
-    save_users()
-    invalidate_user_caches(username)
-    return jsonify({'success': True, 'message': 'Lolia账号已解绑'})
-
-
-@app.route('/api/user/lolia-info', methods=['GET'])
-@login_required
-def get_lolia_info():
-    username = session['user']['username']
-    user_data = users.get(username, {})
-    return jsonify({
-        'bound': bool(user_data.get('lolia_id')),
-        'lolia_username': user_data.get('lolia_username', ''),
-        'lolia_avatar': user_data.get('lolia_avatar', ''),
-        'lolia_bound_at': user_data.get('lolia_bound_at', 0)
     })
 
 @app.route('/api/user/restrictions', methods=['GET'])
@@ -11601,8 +10182,6 @@ def verify_identity():
         used_data[id_number] = True
         save_id_cards_used(used_data)
         log.info(f"Manual verification marked ID card {id_number} as used for user {username}")
-    pl_amount = round(random.uniform(0.5, 3.0), 4)
-    update_user_pl_balance(username, pl_amount, 'identity_verification_reward', 'id_verify')
     coupon_types = ['full_reduction', 'unconditional', 'product_specific']
     for _ in range(2):
         coupon_type = random.choice(coupon_types)
@@ -11637,8 +10216,7 @@ def verify_identity():
     response_time = int((time.time() - start_time) * 1000)
     return jsonify({
         'success': True,
-        'message': f'身份认证成功！获得{pl_amount}PL和2张随机优惠券奖励（已发送至邮箱）',
-        'pl_reward': pl_amount,
+        'message': '身份认证成功！获得2张随机优惠券奖励（已发送至邮箱）',
         'responseTime': response_time
     })
 
@@ -11759,7 +10337,6 @@ def gateway_create_order():
         'applied_coupon_discount': 0,
         'used_coupon_ids': [],
         'points_price': final_price,
-        'is_pl_order': False,
         'expires_in': 300000,
         'order_type': 'gateway',
         'gateway_card_type': card_type,
@@ -12286,8 +10863,6 @@ def refund_init(order_id):
         return jsonify({'error': '该订单状态不支持退款'}), 400
     if order.get('refunded', False):
         return jsonify({'error': '该订单已退款'}), 400
-    if order.get('product_type') == 'pl_transfer':
-        return jsonify({'error': '转账订单禁止退款'}), 400
     if order.get('is_daifu', False):
         return jsonify({'error': '代付订单禁止退款'}), 400
     delivered_codes = order.get('delivered_codes', [])
@@ -12391,8 +10966,6 @@ def refund_check(order_id):
         return jsonify({'can_refund': False, 'reason': '该订单状态不支持退款'}), 200
     if order.get('refunded', False):
         return jsonify({'can_refund': False, 'reason': '该订单已退款'}), 200
-    if order.get('product_type') == 'pl_transfer':
-        return jsonify({'can_refund': False, 'reason': '转账订单禁止退款'}), 200
     if order.get('is_daifu', False):
         return jsonify({'can_refund': False, 'reason': '代付订单禁止退款'}), 200
     delivered_codes = order.get('delivered_codes', [])
@@ -12424,8 +10997,6 @@ def refund_check(order_id):
         'reason': reason,
         'detail': detail,
         'payment_method': order.get('payment_method', 'points'),
-        'is_pl_payment': order.get('payment_method') == 'pl',
-        'rate_used': get_current_pl_rate() if order.get('payment_method') == 'pl' else None,
         'need_email_verify': refund_points >= REFUND_EMAIL_THRESHOLD,
         'risk_score': risk_score,
         'risk_details': risk_details,
@@ -12757,8 +11328,6 @@ def quick_verify_identity():
     used_data = load_id_cards_used()
     used_data[key] = True
     save_id_cards_used(used_data)
-    pl_amount = round(random.uniform(0.5, 3.0), 4)
-    update_user_pl_balance(username, pl_amount, 'identity_verification_reward', 'id_verify_quick')
     coupon_types = ['full_reduction', 'unconditional', 'product_specific']
     for _ in range(2):
         coupon_type = random.choice(coupon_types)
@@ -12793,10 +11362,9 @@ def quick_verify_identity():
     invalidate_user_caches(username)
     return jsonify({
         'success': True,
-        'message': f'快速认证成功！使用 {real_name} 完成认证，获得{pl_amount}PL和2张随机优惠券',
+        'message': f'快速认证成功！使用 {real_name} 完成认证，获得2张随机优惠券',
         'real_name': real_name,
         'id_number_masked': id_masked,
-        'pl_reward': pl_amount,
         'stats': stats,
         'all_used': stats['available'] == 0
     })
@@ -12954,16 +11522,6 @@ def customer_service_search():
             'daily_earned': daily_earned,
             'daily_limit': 14,
             'remaining_today': max(0, 14 - daily_earned)
-        }
-
-    is_pl_query = any(kw in query_lower for kw in ['pl', 'PL', 'pl余额', 'PL余额'])
-    if is_pl_query:
-        pl_balance = float(get_user_pl_balance(username) or 0)
-        pl_rate = float(get_current_pl_rate() or 0)
-        response_data['user_data']['pl'] = {
-            'balance': pl_balance,
-            'rate': pl_rate,
-            'points_value': round(pl_balance / pl_rate, 2) if pl_rate > 0 else 0
         }
 
     is_summarize_intent = any(kw in query for kw in ['汇总', '总结', '概括', '整理', '归纳'])
@@ -15970,40 +14528,6 @@ def log_request_info(response):
         pass
     return response
 
-@app.route('/api/user/splash-status', methods=['GET'])
-@login_required
-def get_splash_status():
-    username = session['user']['username']
-    user_data = users.get(username, {})
-    current_time = int(time.time() * 1000)
-    seven_days_ms = 1 * 24 * 3600 * 1000
-    last_splash = user_data.get('lastSplashShown')
-    if last_splash is None:
-        user_data['lastSplashShown'] = current_time
-        save_users()
-        should_show = False
-        last_splash = current_time
-    else:
-        should_show = (current_time - last_splash) > seven_days_ms
-    return jsonify({
-        'should_show': should_show,
-        'last_splash': last_splash,
-        'cooldown_days': 1,
-        'username': username
-    })
-
-@app.route('/api/user/splash-shown', methods=['POST'])
-@csrf_protect
-@login_required
-def mark_splash_shown():
-    username = session['user']['username']
-    user_data = users.get(username)
-    if not user_data:
-        return jsonify({'error': '用户不存在'}), 400
-    user_data['lastSplashShown'] = int(time.time() * 1000)
-    save_users()
-    return jsonify({'success': True})
-
 @app.route('/')
 def index():
     return send_from_directory('public', 'index.html')
@@ -16027,10 +14551,6 @@ def login_page():
 @app.route('/mall.html')
 def mall_page():
     return send_from_directory('public', 'mall.html')
-
-@app.route('/splash.html')
-def splash_page():
-    return send_from_directory('public', 'splash.html')
 
 @app.route('/refund.html')
 def refund_page():
@@ -16141,7 +14661,6 @@ task_scheduler.register('feedback_cleanup', cleanup_expired_feedbacks, interval=
 task_scheduler.register('mail_cleanup', cleanup_expired_mail_attachments, interval=300, initial_delay=60)
 task_scheduler.register('coupon_grant', auto_grant_coupons, interval=300, initial_delay=120)
 task_scheduler.register('captcha_cleanup', cleanup_expired_captcha_loop_once, interval=60, initial_delay=30)
-task_scheduler.register('pl_rate_update', generate_new_pl_rate, interval=PL_FLUCTUATION_INTERVAL, initial_delay=PL_FLUCTUATION_INTERVAL)
 task_scheduler.register('fund_interest', lambda: [calculate_fund_interest(u) for u in list(fund_data.keys())], interval=3600, initial_delay=600)
 task_scheduler.register('log_cleanup', lambda: (cleanup_old_ip_logs(), cleanup_expired_log_tickets(), save_ip_logs()), interval=120, initial_delay=60)
 task_scheduler.register('log_save', save_ip_logs, interval=60, initial_delay=30)

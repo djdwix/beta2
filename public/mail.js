@@ -214,9 +214,6 @@ async function loadMailList() {
             } else if (item.type === 'box_code') {
                 typeLabel = '盲盒卡';
                 badgeClass = 'box';
-            } else if (item.type === 'plcard_code') {
-                typeLabel = 'PL随机卡';
-                badgeClass = 'plcard';
             } else if (item.type === 'premium_boost_code') {
                 typeLabel = '高级加成卡';
                 badgeClass = 'premium_boost';

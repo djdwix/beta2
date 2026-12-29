@@ -13,7 +13,7 @@ MEMBERSHIP_TIERS = {
     'normal': {'name': '普通会员', 'price': 288.88, 'max_plays': 10, 'bonus_rate': 0.30, 'daily_task_bonus': 0, 'exclusive_games': [], 'duration_days': 7, 'auto_renew': True, 'renew_discount': 0.9, 'drop_multiplier': 1.2},
     'gold': {'name': '黄金会员', 'price': 588.88, 'max_plays': 15, 'bonus_rate': 0.50, 'daily_task_bonus': 5, 'exclusive_games': ['lucky_wheel', 'dice_royale'], 'duration_days': 15, 'auto_renew': True, 'renew_discount': 0.9, 'drop_multiplier': 1.5},
     'diamond': {'name': '钻石会员', 'price': 1288.88, 'max_plays': 50, 'bonus_rate': 1.00, 'daily_task_bonus': 10, 'exclusive_games': ['lucky_wheel', 'memory_cards', 'dice_royale', 'blackjack_tournament'], 'duration_days': 30, 'auto_renew': True, 'renew_discount': 0.9, 'drop_multiplier': 2.0},
-    'supreme': {'name': '至尊会员', 'price': 12888.00, 'max_plays': 80, 'bonus_rate': 3.00, 'daily_task_bonus': 30, 'exclusive_games': ['lucky_wheel', 'memory_cards', 'dice_royale', 'blackjack_tournament', 'treasure_hunt', 'boss_battle'], 'requirements': {'min_total_plays': 180, 'min_win_rate': 72.0}, 'duration_days': 30, 'auto_renew': True, 'renew_discount': 0.9, 'drop_multiplier': 3.0},
+    'supreme': {'name': '至尊会员', 'price': 12888.00, 'max_plays': 80, 'bonus_rate': 3.00, 'daily_task_bonus': 30, 'exclusive_games': ['lucky_wheel', 'memory_cards', 'dice_royale', 'blackjack_tournament', 'treasure_hunt', 'boss_battle'], 'requirements': {'min_total_plays': 180, 'min_win_rate': 56.0}, 'duration_days': 60, 'auto_renew': True, 'renew_discount': 0.9, 'drop_multiplier': 3.0},
     'normal_lifetime': {'name': '普通会员(永久)', 'price': 1888.88, 'max_plays': 10, 'bonus_rate': 0.30, 'daily_task_bonus': 0, 'exclusive_games': [], 'duration_days': 0, 'auto_renew': False, 'renew_discount': 1.0, 'drop_multiplier': 1.2},
     'gold_lifetime': {'name': '黄金会员(永久)', 'price': 3888.88, 'max_plays': 15, 'bonus_rate': 0.50, 'daily_task_bonus': 5, 'exclusive_games': ['lucky_wheel', 'dice_royale'], 'duration_days': 0, 'auto_renew': False, 'renew_discount': 1.0, 'drop_multiplier': 1.5},
     'diamond_lifetime': {'name': '钻石会员(永久)', 'price': 8888.88, 'max_plays': 50, 'bonus_rate': 1.00, 'daily_task_bonus': 10, 'exclusive_games': ['lucky_wheel', 'memory_cards', 'dice_royale', 'blackjack_tournament'], 'duration_days': 0, 'auto_renew': False, 'renew_discount': 1.0, 'drop_multiplier': 2.0},
@@ -48,12 +48,12 @@ LEVEL_SYSTEM = {
 }
 
 SEASON_RANKS = [
-    {'id': 'bronze', 'name': '青铜', 'icon': '🥉', 'min_score': 0, 'color': '#cd7f32', 'milestone_gcoin_min': 10000, 'milestone_gcoin_max': 20000},
-    {'id': 'silver', 'name': '白银', 'icon': '🥈', 'min_score': 600, 'color': '#c0c0c0', 'milestone_gcoin_min': 20000, 'milestone_gcoin_max': 40000},
-    {'id': 'gold', 'name': '黄金', 'icon': '🥇', 'min_score': 1500, 'color': '#ffd700', 'milestone_gcoin_min': 40000, 'milestone_gcoin_max': 70000},
-    {'id': 'platinum', 'name': '铂金', 'icon': '💠', 'min_score': 4000, 'color': '#e5e4e2', 'milestone_gcoin_min': 70000, 'milestone_gcoin_max': 110000},
-    {'id': 'diamond', 'name': '钻石', 'icon': '💎', 'min_score': 8000, 'color': '#b9f2ff', 'milestone_gcoin_min': 110000, 'milestone_gcoin_max': 160000},
-    {'id': 'king', 'name': '王者', 'icon': '👑', 'min_score': 15000, 'color': '#ff6b6b', 'milestone_gcoin_min': 160000, 'milestone_gcoin_max': 200000}
+    {'id': 'bronze', 'name': '青铜', 'icon': '🥉', 'min_score': 100, 'color': '#cd7f32', 'milestone_gcoin_min': 10000, 'milestone_gcoin_max': 20000},
+    {'id': 'silver', 'name': '白银', 'icon': '🥈', 'min_score': 650, 'color': '#c0c0c0', 'milestone_gcoin_min': 20000, 'milestone_gcoin_max': 40000},
+    {'id': 'gold', 'name': '黄金', 'icon': '🥇', 'min_score': 1600, 'color': '#ffd700', 'milestone_gcoin_min': 40000, 'milestone_gcoin_max': 70000},
+    {'id': 'platinum', 'name': '铂金', 'icon': '💠', 'min_score': 3800, 'color': '#e5e4e2', 'milestone_gcoin_min': 70000, 'milestone_gcoin_max': 110000},
+    {'id': 'diamond', 'name': '钻石', 'icon': '💎', 'min_score': 6500, 'color': '#b9f2ff', 'milestone_gcoin_min': 110000, 'milestone_gcoin_max': 160000},
+    {'id': 'king', 'name': '王者', 'icon': '👑', 'min_score': 12000, 'color': '#ff6b6b', 'milestone_gcoin_min': 160000, 'milestone_gcoin_max': 200000}
 ]
 
 SEASON_CONFIG = {

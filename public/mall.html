@@ -293,41 +293,6 @@
         }
         .mall-card .daifu-btn:disabled { opacity: 0.5; cursor: not-allowed; }
         @keyframes spin { to { transform: rotate(360deg); } }
-        .pay-toggle {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 13px;
-            color: #666;
-            padding: 6px 12px;
-            background: white;
-            border-radius: 40px;
-            border: 1px solid #e8e8e8;
-            cursor: pointer;
-            transition: all 0.2s;
-            flex-wrap: wrap;
-        }
-        .pay-toggle:hover { border-color: #667eea; }
-        .pay-toggle input[type="checkbox"] {
-            width: 16px;
-            height: 16px;
-            cursor: pointer;
-            accent-color: #f39c12;
-        }
-        .pay-toggle .pl-price { color: #e67e22; font-weight: 600; }
-        .pay-toggle .pl-balance-mini { color: #888; font-size: 12px; }
-        .pay-toggle .pl-insufficient { color: #e74c3c; font-size: 12px; font-weight: 600; }
-        .pl-balance {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            background: #f39c1220;
-            color: #e67e22;
-            padding: 4px 12px;
-            border-radius: 20px;
-            font-size: 13px;
-            font-weight: 600;
-        }
         .toast {
             position: fixed;
             bottom: 80px;
@@ -715,7 +680,6 @@
             .mall-card .card-actions .action-row { flex-wrap: wrap; justify-content: center; }
             .mall-tabs { flex-wrap: wrap; justify-content: center; }
             .mall-tabs .tab { font-size: 12px; padding: 6px 14px; }
-            .pay-toggle { justify-content: center; }
             .order-history-item { flex-direction: column; text-align: center; }
             .order-actions { justify-content: center; }
             .mall-card .daifu-btn { width: 100%; }
@@ -739,7 +703,6 @@
                 </div>
                 <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
                     <span class="points-display" id="pointsDisplay">⭐ 0 积分</span>
-                    <span class="pl-balance" id="plDisplay">💎 0.0000 PL</span>
                     <a href="/mail.html" class="mail-link" id="mailLink" target="_blank" rel="noopener">📬 邮箱 <span class="mail-badge" id="mailBadge" style="display:none;">0</span></a>
                     <a href="/fund.html" class="fund-link">🏦 理财</a>
                     <a href="/refund.html" class="refund-entry"><i class="fas fa-undo-alt"></i> 退款</a>
@@ -972,8 +935,6 @@
 
         var currentUser = null;
         var userPoints = 0;
-        var userPl = 0;
-        var currentRate = 0.07;
         var cardKey = null;
         var quantities = {};
         var accessCheckInterval = null;
@@ -992,7 +953,6 @@
         var fundBalance = 0;
 
         var cache = {
-            pl: { balance: null, rate: null, lastFetch: 0, ttl: 30000 },
             auth: { data: null, lastFetch: 0, ttl: 60000 },
             inventory: { data: null, lastFetch: 0, ttl: 60000 },
             coupons: { data: null, lastFetch: 0, ttl: 60000 },
@@ -1034,8 +994,6 @@
             document.querySelectorAll('.qty-inc[data-type="' + type + '"]').forEach(function(inc) {
                 inc.disabled = val >= 5;
             });
-
-            updatePlPricesUI();
         }
 
         function showToast(message, type) {
@@ -1137,29 +1095,6 @@
             }
         }
 
-        async function getCachedPlData(forceRefresh) {
-            if (!forceRefresh && isCacheValid('pl')) {
-                userPl = cache.pl.balance;
-                currentRate = cache.pl.rate;
-                return true;
-            }
-            try {
-                var [rateData, balanceData] = await Promise.all([
-                    apiRequest('/api/pl/rate'),
-                    apiRequest('/api/pl/balance')
-                ]);
-                currentRate = rateData.rate || 0.07;
-                userPl = balanceData.balance || 0;
-                cache.pl.rate = currentRate;
-                cache.pl.balance = userPl;
-                cache.pl.lastFetch = Date.now();
-                return true;
-            } catch (error) {
-                console.error('Get PL data failed:', error);
-                return false;
-            }
-        }
-
         async function getCachedAuth(forceRefresh) {
             if (!forceRefresh && isCacheValid('auth')) {
                 return cache.auth.data;
@@ -1247,41 +1182,6 @@
             }
         }
 
-        function updatePlBalanceDisplay() {
-            document.querySelectorAll('.pl-balance-mini').forEach(function(el) {
-                var type = el.getAttribute('data-type');
-                el.textContent = '余额: ' + userPl.toFixed(4) + ' PL';
-            });
-            document.querySelectorAll('.pl-insufficient').forEach(function(el) {
-                var type = el.getAttribute('data-type');
-                var product = productData.find(function(p) { return p.type === type; });
-                if (!product) return;
-                var qty = quantities[type] || 1;
-                var finalPrice = getFinalPrice(product.price, priceMultiplier);
-                var totalPoints = finalPrice * qty;
-                var plNeeded = currentRate > 0 ? (totalPoints / currentRate) : 0;
-                if (userPl < plNeeded) {
-                    el.style.display = 'inline';
-                } else {
-                    el.style.display = 'none';
-                }
-            });
-        }
-
-        function updatePlPricesUI() {
-            document.querySelectorAll('.pl-price').forEach(function(el) {
-                var type = el.getAttribute('data-type');
-                var product = productData.find(function(p) { return p.type === type; });
-                if (!product) return;
-                var qty = quantities[type] || 1;
-                var finalPrice = getFinalPrice(product.price, priceMultiplier);
-                var totalPoints = finalPrice * qty;
-                var plPrice = currentRate > 0 ? (totalPoints / currentRate) : 0;
-                el.textContent = '(≈' + plPrice.toFixed(4) + ' PL)';
-            });
-            updatePlBalanceDisplay();
-        }
-
         async function updateMailBadge(forceRefresh) {
             try {
                 var data = await getCachedMail(forceRefresh);
@@ -1357,19 +1257,6 @@
                     multiplierDisplay = '<div class="card-price-multiplier" style="border-left-color:#27ae60;background:#e6f7e6;color:#27ae60;"><i class="fas fa-check-circle"></i> 无溢价</div>';
                 }
 
-                var plPriceHtml = '';
-                if (product.plPrice !== false) {
-                    var plPrice = currentRate > 0 ? (finalPrice / currentRate) : 0;
-                    plPriceHtml = `
-                        <div class="pay-toggle" onclick="document.getElementById('pl_${product.type}').click()">
-                            <input type="checkbox" class="use-pl" data-type="${product.type}" id="pl_${product.type}">
-                            <label for="pl_${product.type}">💎 PL支付 <span class="pl-price" data-type="${product.type}">(≈${plPrice.toFixed(4)} PL)</span></label>
-                            <span class="pl-balance-mini" data-type="${product.type}">余额: ${userPl.toFixed(4)} PL</span>
-                            <span class="pl-insufficient" data-type="${product.type}" style="display:none;">⚠️ 余额不足</span>
-                        </div>
-                    `;
-                }
-
                 var warningHtml = product.warning ? '<div class="card-warning">' + product.warning + '</div>' : '';
                 var recycleHtml = product.recycleInfo ? '<div class="card-recycle">' + product.recycleInfo + '</div>' : '';
                 var badgeHtml = '';
@@ -1379,8 +1266,6 @@
                     badgeHtml = '<span class="card-badge">单日限购3次</span>';
                 } else if (product.type === 'box') {
                     badgeHtml = '<span class="card-badge">单日限购5次</span>';
-                } else if (product.type === 'plcard') {
-                    badgeHtml = '<span class="card-badge">单日限购10次</span>';
                 } else if (product.type === 'premium_boost') {
                     badgeHtml = '<span class="card-badge">高级加成</span>';
                 } else if (product.price > 10) {
@@ -1423,7 +1308,6 @@
                                     <button class="buy-btn" data-type="${product.type}">购买</button>
                                     <button class="daifu-btn" data-type="${product.type}">🤝 代付</button>
                                 </div>
-                                ${plPriceHtml}
                             </div>
                         </div>
                     </div>
@@ -1488,26 +1372,6 @@
                 });
             });
 
-            container.querySelectorAll('.use-pl').forEach(function(cb) {
-                cb.addEventListener('change', function() {
-                    var type = this.getAttribute('data-type');
-                    var product = productData.find(function(p) { return p.type === type; });
-                    if (!product) return;
-                    var qty = quantities[type] || 1;
-                    var finalPrice = getFinalPrice(product.price, priceMultiplier);
-                    var totalPoints = finalPrice * qty;
-                    var plNeeded = currentRate > 0 ? (totalPoints / currentRate) : 0;
-                    var insuff = document.querySelector('.pl-insufficient[data-type="' + type + '"]');
-                    if (this.checked && userPl < plNeeded) {
-                        insuff.style.display = 'inline';
-                        showToast('PL余额不足，需要 ' + plNeeded.toFixed(4) + ' PL', 'warning');
-                    } else {
-                        insuff.style.display = 'none';
-                    }
-                });
-            });
-
-            updatePlPricesUI();
             updateCardStates();
         }
 
@@ -1673,10 +1537,7 @@
                 }
                 document.getElementById('userInfo').textContent = '👤 ' + currentUser;
                 document.getElementById('pointsDisplay').textContent = '⭐ ' + userPoints.toFixed(2) + ' 积分（含理财）';
-                await getCachedPlData(forceRefresh);
-                document.getElementById('plDisplay').textContent = '💎 ' + userPl.toFixed(4) + ' PL';
                 updatePriceMultiplierDisplay();
-                updatePlBalanceDisplay();
                 await updateCardStates(forceRefresh);
                 await updateMailBadge(forceRefresh);
                 return true;
@@ -1693,7 +1554,6 @@
                 var makeupUsedCount = data.makeupUsedCount || 0;
                 var gamblersPurchaseCount = data.gamblersPurchaseCount || 0;
                 var boxPurchaseCount = data.boxPurchaseCount || 0;
-                var plcardPurchaseCount = data.plcardPurchaseCount || 0;
 
                 var makeupBtn = document.querySelector('.buy-btn[data-type="makeup"]');
                 if (makeupBtn) {
@@ -1734,19 +1594,6 @@
                     }
                 }
 
-                var plcardBtn = document.querySelector('.buy-btn[data-type="plcard"]');
-                if (plcardBtn) {
-                    if (plcardPurchaseCount >= 10) {
-                        plcardBtn.disabled = true;
-                        plcardBtn.textContent = '📅 今日已满';
-                        plcardBtn.className = 'buy-btn purchased';
-                    } else {
-                        plcardBtn.disabled = false;
-                        plcardBtn.textContent = '购买 (' + (10 - plcardPurchaseCount) + '次)';
-                        plcardBtn.className = 'buy-btn';
-                    }
-                }
-
                 document.querySelectorAll('.daifu-btn').forEach(function(btn) {
                     var type = btn.getAttribute('data-type');
                     if (type === 'makeup') {
@@ -1772,14 +1619,6 @@
                         } else {
                             btn.disabled = false;
                             btn.textContent = '🤝 代付 (' + (5 - boxPurchaseCount) + '次)';
-                        }
-                    } else if (type === 'plcard') {
-                        if (plcardPurchaseCount >= 10) {
-                            btn.disabled = true;
-                            btn.textContent = '📅 今日已满';
-                        } else {
-                            btn.disabled = false;
-                            btn.textContent = '🤝 代付 (' + (10 - plcardPurchaseCount) + '次)';
                         }
                     } else {
                         btn.disabled = false;
@@ -1867,9 +1706,6 @@
             var btn = document.querySelector(isDaifu ? '.daifu-btn[data-type="' + type + '"]' : '.buy-btn[data-type="' + type + '"]');
             if (btn && btn.disabled) return;
 
-            var usePlCheckbox = document.querySelector('.use-pl[data-type="' + type + '"]');
-            var usePl = usePlCheckbox ? usePlCheckbox.checked : false;
-
             var product = productData.find(function(p) { return p.type === type; });
             if (!product) {
                 showToast('❌ 商品不存在', 'error');
@@ -1877,21 +1713,6 @@
             }
 
             var qty = quantities[type] || 1;
-            var finalPrice = getFinalPrice(product.price, priceMultiplier);
-            var totalPoints = finalPrice * qty;
-
-            if (usePl) {
-                await getCachedPlData(false);
-                var plNeeded = currentRate > 0 ? (totalPoints / currentRate) : 0;
-                if (userPl < plNeeded) {
-                    showToast('PL余额不足！需要 ' + plNeeded.toFixed(4) + ' PL，当前 ' + userPl.toFixed(4) + ' PL', 'error');
-                    return;
-                }
-                if (userPl < 0.01) {
-                    showToast('PL余额不足，请先兑换PL', 'error');
-                    return;
-                }
-            }
 
             var originalText = btn.textContent;
             btn.disabled = true;
@@ -1903,7 +1724,6 @@
                     body: JSON.stringify({
                         product_type: type,
                         quantity: qty,
-                        use_pl: usePl || false,
                         is_daifu: isDaifu || false
                     })
                 });
@@ -1951,7 +1771,6 @@
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
             Promise.all([
                 loadUserInfo(true),
-                getCachedPlData(true),
                 loadInventory(true),
                 loadCoupons(true),
                 loadOrders(),
@@ -2075,8 +1894,7 @@
                 { key: 'premiumBoostCodes', label: '💄 高级加成卡', icon: '💄', allowUse: true, allowRecycle: true },
                 { key: 'makeupCodes', label: '📝 补签卡', icon: '📝', allowUse: true, allowRecycle: false },
                 { key: 'gamblersCodes', label: '🎰 赌神卡', icon: '🎰', allowUse: true, allowRecycle: false },
-                { key: 'boxCodes', label: '🎁 盲盒卡', icon: '🎁', allowUse: true, allowRecycle: false },
-                { key: 'plcardCodes', label: '🎃 普通PL随机卡', icon: '🎃', allowUse: true, allowRecycle: true }
+                { key: 'boxCodes', label: '🎁 盲盒卡', icon: '🎁', allowUse: true, allowRecycle: false }
             ];
 
             categories.forEach(function(cat) {
@@ -2111,8 +1929,6 @@
                         useBtn = '<button class="use-btn" onclick="useGamblersCode(\'' + item.code + '\')">使用</button>';
                     } else if (cat.key === 'boxCodes') {
                         useBtn = '<button class="use-btn" onclick="useBoxCode(\'' + item.code + '\')">使用</button>';
-                    } else if (cat.key === 'plcardCodes') {
-                        useBtn = '<button class="use-btn" onclick="usePlcardCode(\'' + item.code + '\')">使用</button>';
                     }
 
                     if (cat.allowRecycle && item.recyclable) {
@@ -2273,7 +2089,7 @@
                 html += '<div class="order-history-item" data-order="' + o.order_id + '">';
                 html += '<div class="order-info" data-order="' + o.order_id + '">';
                 html += '<div class="order-name">' + o.product_name + ' x' + o.quantity + '</div>';
-                html += '<div class="order-time">' + time + ' | 金额: ' + o.product_price + ' ' + (o.payment_method === 'pl' ? 'PL' : '积分') + '</div>';
+                html += '<div class="order-time">' + time + ' | 金额: ' + o.product_price + ' 积分</div>';
                 html += expireTimer;
                 html += extraInfoHtml;
                 html += '</div>';
@@ -2366,26 +2182,11 @@
             }
         }
 
-        async function usePlcardCode(code) {
-            try {
-                var data = await apiRequest('/api/use-plcard-code', {
-                    method: 'POST',
-                    body: JSON.stringify({ plcardCode: code })
-                });
-                showToast('✅ 使用成功！获得 ' + data.plEarned + ' PL', 'success');
-                await loadInventory(true);
-                await loadUserInfo(true);
-            } catch (error) {
-                showToast('❌ ' + error.message, 'error');
-            }
-        }
-
         async function recycleCode(code, type) {
             var typeMap = {
                 'pointCodes': 'point',
                 'premiumPointCodes': 'premium_point',
                 'specialPointCodes': 'special_point',
-                'plcardCodes': 'plcard',
                 'premium_boost': 'premium_boost'
             };
             var mappedType = typeMap[type];
@@ -2411,13 +2212,6 @@
             if (document.hidden) return;
             if (!isCacheValid('mail')) {
                 updateMailBadge(false);
-            }
-        }, 60000);
-
-        setInterval(function() {
-            if (document.hidden) return;
-            if (!isCacheValid('pl')) {
-                getCachedPlData(false);
             }
         }, 60000);
 
@@ -2457,7 +2251,6 @@
                 await Promise.all([
                     loadProducts(),
                     loadUserInfo(false),
-                    getCachedPlData(false),
                     loadInventory(false),
                     loadCoupons(false),
                     loadOrders(),

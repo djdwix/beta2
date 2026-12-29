@@ -176,7 +176,6 @@
                 <div class="examples">
                     <span class="ex" onclick="sendQuick('今日签到')">📅 今日签到</span>
                     <span class="ex" onclick="sendQuick('积分余额')">⭐ 积分余额</span>
-                    <span class="ex" onclick="sendQuick('PL余额')">💎 PL余额</span>
                     <span class="ex" onclick="sendQuick('查询CDK')">🎫 查询CDK</span>
                     <span class="ex" onclick="sendQuick('我的反馈')">📋 我的反馈</span>
                     <span class="ex" onclick="sendQuick('我的IP签名档')">🌐 IP签名档</span>
@@ -193,7 +192,6 @@
         <div class="quick-questions">
             <span class="quick-btn" onclick="sendQuick('今日签到')">📅 今日签到</span>
             <span class="quick-btn" onclick="sendQuick('积分余额')">⭐ 积分余额</span>
-            <span class="quick-btn" onclick="sendQuick('PL余额')">💎 PL余额</span>
             <span class="quick-btn" onclick="sendQuick('CDK')">🎫 查询CDK</span>
             <span class="quick-btn" onclick="sendQuick('我的反馈')">📋 我的反馈</span>
             <span class="quick-btn" onclick="sendQuick('我的IP签名档')">🌐 IP签名档</span>
@@ -602,15 +600,6 @@
                 '</div>';
         }
 
-        function buildPlCard(data) {
-            var pl = data.pl;
-            return '<div class="data-card">' +
-                '<div class="row"><span class="label">💎 PL余额</span><span class="value" style="color:#f39c12;">' + pl.balance.toFixed(4) + '</span></div>' +
-                '<div class="row"><span class="label">📊 当前汇率</span><span class="value">1积分 ≈ ' + pl.rate.toFixed(4) + ' PL</span></div>' +
-                '<div class="row"><span class="label">🔄 可兑换积分</span><span class="value">≈ ' + pl.points_value.toFixed(2) + ' 积分</span></div>' +
-                '</div>';
-        }
-
         function buildWeatherCard(data) {
             var w = data.weather_data;
             if (!w) {
@@ -727,7 +716,7 @@
                 var typeMap = {
                     'points':'积分','point_code':'普通积分卡','premium_point_code':'高级积分卡',
                     'special_point_code':'特殊积分卡','makeup_code':'补签卡','gamblers_code':'赌神卡',
-                    'box_code':'盲盒卡','plcard_code':'PL随机卡','premium_boost_code':'高级加成卡'
+                    'box_code':'盲盒卡','premium_boost_code':'高级加成卡'
                 };
                 d.cdks.forEach(function(item) {
                     html += '<div class="cdk-item">';
@@ -1075,11 +1064,6 @@
                         html += buildPointsCard(extra.user_data);
                         hasPersonalData = true;
                     }
-                    if (extra.user_data.pl) {
-                        if (hasPersonalData) html += '<br>';
-                        html += buildPlCard(extra.user_data);
-                        hasPersonalData = true;
-                    }
                     if (extra.knowledge_content && !extra.is_personal_query) {
                         if (html) html += '<div class="knowledge-divider"></div>';
                         html += '📖 相关说明:<br>' + formatContent(extra.knowledge_content);
@@ -1340,7 +1324,7 @@
                     } else {
                         addMessage('bot', data.error || '未找到相关结果', {
                             title: '😅 搜索无结果',
-                            suggestions: ['今日签到', '积分余额', 'PL余额', '新闻', '搜索天气', '美国时间']
+                            suggestions: ['今日签到', '积分余额', '新闻', '搜索天气', '美国时间']
                         });
                     }
                 } catch (error) {
@@ -1604,7 +1588,7 @@
                 } else {
                     addMessage('bot', '没有找到相关内容，试试输入「搜索+内容」进行网页搜索', {
                         title: '😅 未找到匹配结果',
-                        suggestions: ['今日签到', '积分余额', 'PL余额', '新闻', '搜索天气', '美国时间', '查询CDK', '我的反馈', '我的IP签名档', '最近地震', '点歌 晴天', '下载日志']
+                        suggestions: ['今日签到', '积分余额', '新闻', '搜索天气', '美国时间', '查询CDK', '我的反馈', '我的IP签名档', '最近地震', '点歌 晴天', '下载日志']
                     });
                 }
             } catch (error) {
@@ -1627,7 +1611,6 @@
             } catch (e) {
                 console.warn('Auth check failed:', e);
             }
-            // 不再在这里预探测，因为改为在点歌时传入歌名进行真实测试
             msgInput.focus();
         });
     </script>
