@@ -263,6 +263,8 @@
                 <div class="form-group"><label>截止时间 (可选)</label><input type="datetime-local" id="cdkEndTime"></div>
                 <div class="form-group"><label>限制累计签到 (0=不限)</label><input type="number" id="cdkMinTotalDays" min="0" max="9999" value="0"></div>
                 <div class="form-group"><label>限制连续签到 (0=不限)</label><input type="number" id="cdkMinConsecutiveDays" min="0" max="9999" value="0"></div>
+                <div class="form-group"><label>注册天数下限 (0=不限)</label><input type="number" id="cdkMinRegisterDays" min="0" max="36500" value="0"></div>
+                <div class="form-group"><label>注册天数上限 (0=不限)</label><input type="number" id="cdkMaxRegisterDays" min="0" max="36500" value="0"></div>
             </div>
             <div class="form-row">
                 <div class="form-group"><div class="checkbox-group"><input type="checkbox" id="cdkIsUniversal"><label style="margin:0;color:rgba(255,255,255,0.6);font-size:13px">通用CDK (所有用户可兑换一次)</label></div></div>
@@ -898,7 +900,7 @@
             var filtered=d.packages;
             if(currentCdkSearch)filtered=filtered.filter(function(p){return p.code.toLowerCase().includes(currentCdkSearch.toLowerCase())||p.name.toLowerCase().includes(currentCdkSearch.toLowerCase())});
             if(filtered.length===0){c.innerHTML='<div class="empty-state"><i class="fas fa-search"></i>未找到匹配的CDK</div>';return}
-            var html='<table><thead><tr><th>礼包码</th><th>名称</th><th>奖励</th><th>类型</th><th>签到限制</th><th>状态</th><th>使用用户</th><th>生效时间</th><th>截止时间</th><th>操作</th></tr></thead><tbody>';
+            var html='<table><thead><tr><th>礼包码</th><th>名称</th><th>奖励</th><th>类型</th><th>领取限制</th><th>状态</th><th>使用用户</th><th>生效时间</th><th>截止时间</th><th>操作</th></tr></thead><tbody>';
             filtered.forEach(function(p){
                 var rewardsList=p.rewards||[];
                 var rewardTexts=[];
@@ -921,7 +923,9 @@
                 if(p.min_total_days>0&&p.min_consecutive_days>0)limitText='累签≥'+p.min_total_days+'天 连签≥'+p.min_consecutive_days+'天';
                 else if(p.min_total_days>0)limitText='累签≥'+p.min_total_days+'天';
                 else if(p.min_consecutive_days>0)limitText='连签≥'+p.min_consecutive_days+'天';
-                else limitText='无限制';
+                if(p.min_register_days>0)limitText+=(limitText?' ':'')+'注册≥'+p.min_register_days+'天';
+                if(p.max_register_days>0)limitText+=(limitText?' ':'')+'注册≤'+p.max_register_days+'天';
+                if(!limitText)limitText='无限制';
                 html+='<tr><td><code style="font-family:monospace;font-size:12px;color:#a78bfa;">'+escapeHtml(p.code)+'</code></td><td>'+escapeHtml(p.name)+'</td><td style="white-space:normal;line-height:1.5;">'+rewardText+'</td><td>'+(p.is_universal?'通用':'单次')+'</td><td>'+limitText+'</td><td>'+badge(statusText,statusType)+'</td><td>'+(p.used_by?escapeHtml(p.used_by):'-')+'</td><td>'+(p.start_time?formatTime(p.start_time):'-')+'</td><td>'+(p.expiry_time?formatTime(p.expiry_time):'-')+'</td><td><button class="action-btn action-btn-danger" onclick="deleteCdk(\''+escapeHtml(p.code)+'\')"><i class="fas fa-trash"></i></button></td></tr>';
             });
             html+='</tbody></table>';
@@ -938,9 +942,13 @@
         var et=document.getElementById('cdkEndTime').value;
         var mt=parseInt(document.getElementById('cdkMinTotalDays').value)||0;
         var mc=parseInt(document.getElementById('cdkMinConsecutiveDays').value)||0;
+        var mrMin=parseInt(document.getElementById('cdkMinRegisterDays').value)||0;
+        var mrMax=parseInt(document.getElementById('cdkMaxRegisterDays').value)||0;
 
         if(!name){showMessage('请输入礼包名称','error');return}
         if(!/^[a-z0-9]{3,32}$/.test(name)){showMessage('CDK名称仅限小写字母和数字，长度3-32位','error');return}
+        if(mrMin<0||mrMax<0){showMessage('注册天数限制不能为负数','error');return}
+        if(mrMax>0&&mrMin>mrMax){showMessage('注册天数下限不能大于上限','error');return}
 
         var rewards=[];
         var rows=document.querySelectorAll('.cdk-reward-row');
@@ -965,7 +973,8 @@
             var d=await apiRequest('/api/admin/cdk/create',{method:'POST',body:JSON.stringify({
                 name:name,rewards:rewards,is_universal:isUniv,
                 start_time:st,expiry_time:et,
-                min_total_days:mt,min_consecutive_days:mc
+                min_total_days:mt,min_consecutive_days:mc,
+                min_register_days:mrMin,max_register_days:mrMax
             })});
             showMessage(d.message,'success');
             document.getElementById('cdkCreateResult').innerHTML='<div style="background:rgba(52,211,153,0.1);border:1px solid rgba(52,211,153,0.15);border-radius:12px;padding:12px 16px;color:#a7f3d0;"><i class="fas fa-check-circle" style="color:#34d399;"></i> 创建成功！礼包码: <code style="color:#a78bfa;background:rgba(255,255,255,0.06);padding:2px 10px;border-radius:6px;">'+escapeHtml(d.cdk_code)+'</code> 共 '+d.rewards_count+' 项奖励</div>';
@@ -975,6 +984,8 @@
             document.getElementById('cdkIsUniversal').checked=false;
             document.getElementById('cdkMinTotalDays').value='0';
             document.getElementById('cdkMinConsecutiveDays').value='0';
+            document.getElementById('cdkMinRegisterDays').value='0';
+            document.getElementById('cdkMaxRegisterDays').value='0';
             document.getElementById('cdkRewardsContainer').innerHTML='';
             addRewardRow();
             loadCdkPackages();

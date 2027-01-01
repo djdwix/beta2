@@ -971,7 +971,7 @@
 <body>
     <div class="container">
         <h1><i class="fas fa-id-card"></i> 身份认证</h1>
-        <p class="subtitle">上传身份证照片自动识别信息，完成认证可获得优惠券奖励</p>
+        <p class="subtitle">上传身份证照片自动识别信息，完成认证可获得 1 张刮刮乐卡密 + 88.88 积分</p>
 
         <div id="loadingOverlay" class="loading-overlay">
             <div class="spinner"></div>
@@ -1085,7 +1085,7 @@
                 <button type="submit" id="verifyBtn" class="btn" disabled><i class="fas fa-check-circle"></i> 提交认证</button>
 
                 <div class="reward-badge">
-                    <p><i class="fas fa-gift"></i> 完成认证可获得 2 张随机优惠券</p>
+                    <p><i class="fas fa-gift"></i> 完成认证可获得 1 张刮刮乐卡密 + 88.88 积分</p>
                 </div>
             </form>
 
@@ -1361,7 +1361,7 @@
                     <div class="status-message">认证时间：${data?.verified_at || '未知'}</div>
                     <div class="status-message">姓名：${data?.real_name || '未知'}</div>
                     <div class="status-message">证件号：${data?.id_number_masked || '未知'}</div>
-                    <div class="status-message" style="margin-top:10px;color:#6ee7b7;"><i class="fas fa-gift"></i> 已获得优惠券奖励</div>
+                    <div class="status-message" style="margin-top:10px;color:#6ee7b7;"><i class="fas fa-gift"></i> 已获得 1 张刮刮乐卡密 + 88.88 积分</div>
                 `;
             } else {
                 statusCard.className = 'status-card not-verified';
@@ -1370,7 +1370,7 @@
                     <div class="status-icon"><i class="fas fa-exclamation-triangle"></i></div>
                     <div class="status-title">未认证</div>
                     <div class="status-message">请完成身份认证后使用完整功能</div>
-                    <div class="status-message" style="margin-top:10px;color:#fcd34d;"><i class="fas fa-gift"></i> 认证后可获得2张优惠券</div>
+                    <div class="status-message" style="margin-top:10px;color:#fcd34d;"><i class="fas fa-gift"></i> 认证后可获得 1 张刮刮乐卡密 + 88.88 积分</div>
                 `;
             }
             statusCard.style.display = 'block';

@@ -141,22 +141,6 @@
         .error-boundary .error-desc{font-size:14px;color:#666;margin-bottom:16px}
         .error-boundary .retry-btn{padding:10px 32px;background:#dc2626;color:white;border:none;border-radius:40px;font-size:14px;font-weight:600;cursor:pointer;transition:all 0.3s}
         .error-boundary .retry-btn:hover{background:#b91c1c;transform:translateY(-2px);box-shadow:0 4px 12px rgba(220,38,38,0.3)}
-        .oauth-section{background:linear-gradient(135deg,#24292e10,#1b1f2310);border-radius:24px;padding:24px;margin-bottom:24px;border:1px solid rgba(36,41,46,0.15)}
-        .oauth-title{font-size:18px;font-weight:600;color:#333;margin-bottom:16px;display:flex;align-items:center;gap:8px}
-        .oauth-title svg{width:22px;height:22px;fill:#24292e}
-        .oauth-status{display:flex;align-items:center;gap:16px;padding:12px 0}
-        .oauth-status .oauth-avatar{width:48px;height:48px;border-radius:50%;object-fit:cover;border:2px solid #24292e;flex-shrink:0;background:#e0e0e0}
-        .oauth-status .oauth-info{display:flex;flex-direction:column;gap:2px}
-        .oauth-status .oauth-info .oauth-name{font-size:15px;font-weight:600;color:#24292e}
-        .oauth-status .oauth-info .oauth-sub{font-size:12px;color:#999}
-        .oauth-status .oauth-info .oauth-sub.bound{color:#27ae60}
-        .oauth-bind-btn{padding:10px 24px;background:linear-gradient(135deg,#24292e 0%,#1b1f23 100%);color:#fff;border:none;border-radius:40px;font-size:14px;font-weight:700;cursor:pointer;transition:all 0.3s;display:inline-flex;align-items:center;gap:8px;margin-top:12px}
-        .oauth-bind-btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 4px 12px rgba(36,41,46,0.3)}
-        .oauth-bind-btn:disabled{opacity:0.6;cursor:not-allowed;transform:none}
-        .oauth-bind-btn svg{width:18px;height:18px;fill:#fff}
-        .oauth-unbind-btn{padding:8px 20px;background:#e74c3c;color:#fff;border:none;border-radius:40px;font-size:13px;font-weight:600;cursor:pointer;transition:all 0.3s;margin-top:8px}
-        .oauth-unbind-btn:hover{background:#c0392b}
-        .oauth-unbind-btn:disabled{opacity:0.5;cursor:not-allowed}
         .toast-message{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);padding:13px 28px;border-radius:40px;font-size:14px;z-index:99999;max-width:90%;text-align:center;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,0.2);animation:toastIn 0.3s ease-out}
         .toast-message.success{background:linear-gradient(135deg,#27ae60,#2ecc71);color:#fff}
         .toast-message.error{background:linear-gradient(135deg,#ef5350,#e53935);color:#fff}
@@ -209,39 +193,10 @@
                     <div class="info-row"><span class="info-label"><i class="fas fa-envelope"></i> 绑定邮箱</span><span class="info-value" id="displayEmail">-</span></div>
                     <div class="info-row"><span class="info-label"><i class="fas fa-check-circle"></i> 邮箱状态</span><span class="info-value" id="displayEmailStatus">-</span></div>
                     <div class="info-row"><span class="info-label"><i class="fab fa-qq"></i> QQ号</span><span class="info-value" id="displayQqNumber">未绑定</span></div>
-                    <div class="info-row"><span class="info-label"><i class="fab fa-github"></i> GitHub账号</span><span class="info-value" id="displayGithub">未绑定</span></div>
                     <div class="info-row"><span class="info-label"><i class="fas fa-calendar-plus"></i> 注册时间</span><span class="info-value" id="displayCreatedAt">-</span></div>
                     <div class="info-row"><span class="info-label"><i class="fas fa-calendar-check"></i> 最近登录</span><span class="info-value" id="displayLastLogin">-</span></div>
                     <div class="info-row"><span class="info-label"><i class="fas fa-shield-alt"></i> 认证状态</span><span class="info-value" id="displayVerified">-</span></div>
                     <div class="info-row"><span class="info-label"><i class="fas fa-calendar-day"></i> 补签卡使用次数</span><span class="info-value" id="displayMakeupUsed">0 / 3</span></div>
-                </div>
-                <div class="oauth-section">
-                    <div class="oauth-title">
-                        <svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-                        GitHub 账号绑定
-                    </div>
-                    <div id="githubStatusArea">
-                        <div id="githubUnboundArea" style="display:none;">
-                            <p style="font-size:13px;color:#666;margin-bottom:12px;">绑定 GitHub 账号后可使用 GitHub 快捷登录本站</p>
-                            <button class="oauth-bind-btn" id="githubBindBtn">
-                                <svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-                                绑定 GitHub 账号
-                            </button>
-                        </div>
-                        <div id="githubBoundArea" style="display:none;">
-                            <div class="oauth-status">
-                                <img class="oauth-avatar" id="githubAvatar" src="" alt="GitHub Avatar">
-                                <div class="oauth-info">
-                                    <span class="oauth-name" id="githubUsername">-</span>
-                                    <span class="oauth-sub bound">✅ 已绑定 GitHub</span>
-                                </div>
-                            </div>
-                            <button class="oauth-unbind-btn" id="githubUnbindBtn">解绑 GitHub 账号</button>
-                        </div>
-                        <div id="githubNotConfigured" style="display:none;">
-                            <p style="font-size:13px;color:#999;">GitHub 登录未配置，请联系管理员</p>
-                        </div>
-                    </div>
                 </div>
                 <div class="coupon-section" style="margin-top:16px;">
                     <div class="coupon-title"><i class="fas fa-right-left"></i> 账号数据迁移</div>
@@ -496,10 +451,6 @@
         var changeEmailCountdownTimer = null;
         var changeEmailCountdownValue = 0;
         var emailModalCurrentTab = 'verify';
-        var githubConfigured = false;
-        var githubBound = false;
-        var githubInfo = null;
-
         function showErrorBoundary(message) {
             var el = document.getElementById('errorBoundary');
             var desc = document.getElementById('errorDesc');
@@ -865,68 +816,6 @@
             }
         }
 
-        function showGithubStatus() {
-            document.getElementById('githubUnboundArea').style.display = 'none';
-            document.getElementById('githubBoundArea').style.display = 'none';
-            document.getElementById('githubNotConfigured').style.display = 'none';
-            if (!githubConfigured) { document.getElementById('githubNotConfigured').style.display = 'block'; return; }
-            if (githubBound) {
-                document.getElementById('githubBoundArea').style.display = 'block';
-                var ghAvatar = document.getElementById('githubAvatar');
-                ghAvatar.src = (githubInfo && githubInfo.github_avatar) ? githubInfo.github_avatar : '';
-                document.getElementById('githubUsername').textContent = '@' + (githubInfo && githubInfo.github_username ? githubInfo.github_username : 'github');
-            } else {
-                document.getElementById('githubUnboundArea').style.display = 'block';
-            }
-        }
-
-
-        async function checkGithubStatus() {
-            try {
-                var configRes = await apiRequest('/api/auth/github/status');
-                githubConfigured = configRes.configured;
-            } catch (e) { githubConfigured = false; }
-            if (!githubConfigured) { showGithubStatus(); return; }
-            try {
-                var infoRes = await apiRequest('/api/user/github-info');
-                githubBound = infoRes.bound || false;
-                githubInfo = infoRes;
-            } catch (e) { githubBound = false; githubInfo = null; }
-            showGithubStatus();
-        }
-
-
-        document.getElementById('githubBindBtn').addEventListener('click', function() {
-            var btn = this;
-            btn.disabled = true;
-            btn.innerHTML = '跳转中...';
-            window.location.href = '/api/auth/github/login?bind=1';
-        });
-
-        document.getElementById('githubUnbindBtn').addEventListener('click', async function() {
-            if (!confirm('确定要解绑 GitHub 账号吗？解绑后将无法使用 GitHub 快捷登录。\n注意：解绑前需要先设置支付密码。')) return;
-            var btn = this;
-            btn.disabled = true;
-            btn.textContent = '解绑中...';
-            try {
-                var res = await apiRequest('/api/user/unbind-github', { method: 'POST', body: JSON.stringify({}) });
-                if (res.success) {
-                    if (res.revoke_success) showToast('✅ GitHub账号已解绑，授权已同步撤销', 'success');
-                    else showToast('✅ GitHub账号已解绑，但授权撤销未成功，如需绑定新账号请前往 GitHub 设置手动撤销授权', 'info');
-                    githubBound = false;
-                    githubInfo = null;
-                    showGithubStatus();
-                    var displayGithub = document.getElementById('displayGithub');
-                    if (displayGithub) displayGithub.innerHTML = '<span style="color:#999;">未绑定</span>';
-                }
-            } catch (e) {
-                showToast('❌ ' + e.message, 'error');
-                btn.disabled = false;
-                btn.textContent = '解绑 GitHub 账号';
-            }
-        });
-
-
         async function checkAuthAndLoad() {
             if (isCheckingAuth) return false;
             isCheckingAuth = true;
@@ -948,7 +837,6 @@
                     await loadUserInfo(e);
                     await loadCoupons();
                     await updateMailBadge();
-                    await checkGithubStatus();
                     updateEmailStatusDisplay();
                     isCheckingAuth = false;
                     return true;
@@ -966,8 +854,6 @@
             document.getElementById('displayUsernameShort').textContent = e.username;
             document.getElementById('displayEmail').textContent = e.email || '未绑定';
             document.getElementById('displayVerified').innerHTML = e.isVerified ? '<span class="badge verified">已认证</span>' : '<span class="badge unverified">未认证</span>';
-            if (e.github_id) document.getElementById('displayGithub').innerHTML = '<span style="color:#27ae60;">✅ @' + (e.github_username || '已绑定') + '</span>';
-            else document.getElementById('displayGithub').innerHTML = '<span style="color:#999;">未绑定</span>';
             var qq = e.qq_number || '', avatar = document.getElementById('userAvatar'), fallback = document.getElementById('avatarFallback');
             if (qq) {
                 document.getElementById('displayQqNumber').textContent = qq;
@@ -1094,11 +980,6 @@
                 await fetchCsrfToken().catch(function(e) { console.warn('CSRF pre-fetch failed:', e); });
                 await checkAuthAndLoad();
                 var urlParams = new URLSearchParams(window.location.search);
-                if (urlParams.get('github_bound') === '1') {
-                    showToast('✅ GitHub账号绑定成功', 'success');
-                    window.history.replaceState({}, document.title, window.location.pathname);
-                    await checkGithubStatus();
-                }
                 hideErrorBoundary();
             } catch (error) {
                 console.error('Init error:', error);

@@ -4349,24 +4349,15 @@ def init_game_manager(users_data, save_users_func, add_points_func, get_user_dat
 def get_game_manager():
     return game_manager
 
-# ========== 账号迁移：游戏数据绑定字段与运行时状态 ==========
-
 GAME_USER_DATA_KEYS = (
-    # 会员与资产
     'membership', 'membership_coupons', 'revoke_history', 'gcoins',
-    # 统计与历史
     'game_stats', 'game_history', 'win_streak', 'bonus_plays',
-    # 赛季
     'season', 'season_history',
-    # 称号
     'chosen_title',
-    # 卡牌 / 道具 / 效果
     'cards', 'items', 'active_effects',
-    # 签到 / 宝箱 / 日常 / 成就领取状态（若存在则一并随 user deepcopy 迁移）
     'checkin', 'checkin_data', 'chests', 'chest_data',
     'daily_tasks', 'daily_first_win', 'daily_bonus',
     'claimed_achievements', 'achievements_claimed',
-    # 进行中对局（持久化在 user 上）
     'guess_state', 'rps_state', 'memory_state', 'whack_state',
 )
 
@@ -4379,15 +4370,10 @@ GAME_RUNTIME_STATE_ATTRS = (
 
 
 def list_game_user_bound_fields():
-    """返回用户对象上与游戏相关的字段名（用于迁移覆盖清单/审计）。"""
     return list(GAME_USER_DATA_KEYS)
 
 
 def migrate_game_runtime_state(old_username, new_username):
-    """
-    将 GameManager 内存中以 username 为 key 的对局状态迁到新用户名。
-    若目标 key 已存在且非空，抛 ValueError（冲突）。
-    """
     gm = get_game_manager()
     if not gm:
         return
@@ -4402,7 +4388,6 @@ def migrate_game_runtime_state(old_username, new_username):
 
 
 def snapshot_game_runtime_state(username):
-    """用于回滚：拷贝指定用户在 GameManager 中的内存态。"""
     gm = get_game_manager()
     if not gm:
         return {}
@@ -4415,7 +4400,6 @@ def snapshot_game_runtime_state(username):
 
 
 def restore_game_runtime_state(username, snap):
-    """回滚：恢复某用户的 GameManager 内存态；snap 中不存在的 attr 则删除该 key。"""
     gm = get_game_manager()
     if not gm:
         return
@@ -4431,7 +4415,6 @@ def restore_game_runtime_state(username, snap):
 
 
 def clear_game_runtime_state(username):
-    """清除指定用户在 GameManager 中的全部运行时对局状态。"""
     gm = get_game_manager()
     if not gm:
         return
@@ -4442,7 +4425,6 @@ def clear_game_runtime_state(username):
 
 
 def precheck_game_runtime_conflicts(old_username, new_username):
-    """迁移前检查游戏运行时状态是否与目标用户名冲突。"""
     gm = get_game_manager()
     if not gm:
         return

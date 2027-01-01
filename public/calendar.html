@@ -37,6 +37,8 @@
         .calendar-day.today{background:linear-gradient(135deg,#6366f1,#a855f7);color:white;font-weight:800;box-shadow:0 6px 18px -4px rgba(99,102,241,0.5);border-color:transparent}
         .calendar-day.signed{background:linear-gradient(135deg,#10b981,#34d399);color:white;border-color:transparent}
         .calendar-day.signed.today{background:linear-gradient(135deg,#10b981,#34d399);color:white}
+        .calendar-day.missed{background:#fff1f2;color:#f43f5e;border-color:#fecdd3}
+        .calendar-day.missed .day-number{color:#f43f5e;text-decoration:line-through;text-decoration-thickness:1.5px}
         .calendar-day.weekend:not(.signed):not(.today){color:#f43f5e}
         .calendar-day .check-mark{font-size:10px;margin-top:1px;font-weight:800}
         .calendar-day .day-number{font-size:16px;font-weight:700;line-height:1}
@@ -51,6 +53,7 @@
         .legend-dot.today-dot{background:linear-gradient(135deg,#6366f1,#a855f7);box-shadow:0 2px 6px rgba(99,102,241,0.3)}
         .legend-dot.signed-dot{background:linear-gradient(135deg,#10b981,#34d399);box-shadow:0 2px 6px rgba(16,185,129,0.3)}
         .legend-dot.empty-dot{background:#f1f5f9;border:1.5px solid #e2e8f0}
+        .legend-dot.missed-dot{background:#fff1f2;border:1.5px solid #fecdd3}
         .back-link{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:20px;padding:14px 24px;background:linear-gradient(135deg,#6366f1,#a855f7);color:white;border:none;border-radius:18px;cursor:pointer;font-size:15px;font-weight:700;text-decoration:none;transition:all 0.3s;text-align:center;width:100%;position:relative;z-index:1;box-shadow:0 6px 20px -6px rgba(99,102,241,0.5)}
         .back-link:hover{transform:translateY(-2px);box-shadow:0 10px 28px -6px rgba(99,102,241,0.6)}
         .back-link:active{transform:translateY(0)}
@@ -139,6 +142,7 @@
 
         <div class="legend">
             <div class="legend-item"><div class="legend-dot empty-dot"></div><span>未签到</span></div>
+            <div class="legend-item"><div class="legend-dot missed-dot"></div><span>漏签</span></div>
             <div class="legend-item"><div class="legend-dot today-dot"></div><span>今天</span></div>
             <div class="legend-item"><div class="legend-dot signed-dot"></div><span>已签到</span></div>
         </div>
@@ -328,6 +332,7 @@
                 div.dataset.index = index;
                 if (day.is_signed) { div.classList.add('signed'); }
                 if (day.is_today) { div.classList.add('today'); }
+                if (day.is_missed) { div.classList.add('missed'); }
                 if (day.is_weekend && !day.is_signed && !day.is_today) { div.classList.add('weekend'); }
                 var dayIndex = day.day_index;
                 var hasReward = false;
@@ -389,22 +394,16 @@
             var dateStr = dateObj.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
             document.getElementById('tooltipDate').textContent = dateStr;
             var dayIndex = day.day_index;
-            var isFuture = false;
+            var isFuture = !!day.is_future;
+            var isMissed = !!day.is_missed;
             var displayTotal = 0;
             var displayConsecutive = 0;
-            if (dayIndex >= 0) {
+            if (day.is_signed && dayIndex >= 0) {
                 displayTotal = dayIndex + 1;
-                var totalDaysForStreak = (currentData && currentData.total_days !== undefined) ? currentData.total_days : 0;
-                var currentStreakDays = (currentData && currentData.consecutive_days !== undefined) ? currentData.consecutive_days : 0;
-                var streakStartIndex = totalDaysForStreak - currentStreakDays;
-                if (currentStreakDays > 0 && dayIndex >= streakStartIndex) {
-                    displayConsecutive = dayIndex - streakStartIndex + 1;
-                } else {
-                    displayConsecutive = 0;
-                }
-                var today = new Date();
-                var todayStr = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
-                if (day.date > todayStr) { isFuture = true; }
+                displayConsecutive = day.streak || 0;
+            } else if (isFuture && dayIndex >= 0) {
+                displayTotal = dayIndex + 1;
+                displayConsecutive = (currentData && currentData.consecutive_days !== undefined) ? currentData.consecutive_days : 0;
             } else {
                 displayTotal = 0;
                 displayConsecutive = 0;
@@ -413,10 +412,10 @@
             var statusClass = '';
             if (day.is_signed) { statusText = '✅ 已签到';
                 statusClass = 'signed'; } else if (isFuture) { statusText = '⏳ 未来签到';
-                statusClass = 'future'; } else if (dayIndex >= 0 && !day.is_signed) { statusText = '❌ 未签到';
+                statusClass = 'future'; } else if (isMissed) { statusText = '❌ 未签到（已错过）';
                 statusClass = 'unsigned'; } else { statusText = '📅 尚未开始';
                 statusClass = 'unsigned-past'; }
-            document.getElementById('tooltipDayNumber').textContent = displayTotal > 0 ? displayTotal : 0;
+            document.getElementById('tooltipDayNumber').textContent = displayTotal > 0 ? displayTotal : '—';
             document.getElementById('tooltipStatus').textContent = statusText;
             document.getElementById('tooltipStatus').className = 'status-badge ' + statusClass;
             document.getElementById('tooltipTotal').textContent = displayTotal > 0 ? displayTotal : 0;
@@ -447,7 +446,9 @@
                     futureHint.style.display = 'block';
                 }
             } else {
-                if (dayIndex >= 0 && !day.is_signed && !isFuture) {
+                if (isMissed) {
+                    rewardsContainer.innerHTML = '<div class="no-reward">❌ 该日未签到，已无法补领</div>';
+                } else if (dayIndex >= 0 && !day.is_signed && !isFuture) {
                     rewardsContainer.innerHTML = '<div class="no-reward">📅 签到后可获得基础积分</div>';
                 } else if (dayIndex >= 0 && isFuture) {
                     rewardsContainer.innerHTML = '<div class="no-reward">📅 继续签到，奖励在路上</div>';

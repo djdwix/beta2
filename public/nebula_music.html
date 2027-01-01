@@ -299,7 +299,6 @@ body.light .bottom-btn{color:#45425e}
 <input class="bottom-volume" id="bottomVolume" type="range" min="0" max="100" value="70" aria-label="音量">
 </div>
 
-<!-- 关键修复：必须显式加载 APlayer 本体（原文件只引用了 Meting，APlayer 未定义） -->
 <script src="https://cdn.jsdmirror.com/npm/aplayer/dist/APlayer.min.js"></script>
 <script>
 if(!window.APlayer){
@@ -670,9 +669,6 @@ async function fetchSongPlayable(song){
         return null;
     }
     if(!playUrl)return null;
-    /* 关键修复：不直接把第三方直链交给 <audio>。
-       站点是 HTTPS，而很多音源直链是 http 且带防盗链，浏览器会拦截导致"能搜到但放不了"。
-       统一走本站的音频流代理，由服务端补请求头并转发。 */
     var streamUrl='/api/music/stream?source='+encodeURIComponent(source)+'&id='+encodeURIComponent(sid)
         +'&name='+encodeURIComponent(name)+'&artist='+encodeURIComponent(artist)+extraParams;
     var lrc='';
@@ -691,7 +687,6 @@ async function fetchSongPlayable(song){
     };
 }
 
-/* 并发抓取播放地址，避免 20 首歌串行请求导致长时间等待 */
 async function mapLimit(items,limit,fn){
     var results=new Array(items.length);
     var index=0;
@@ -864,7 +859,6 @@ function mountPlayer(audioList,requestId){
     $("playerEmpty").hidden=true;
     applyPlayerSettings();
     attachPlayerEvents(player,requestId);
-    /* 挂载后立即同步底部栏信息，避免出现“未播放歌曲”的空白状态 */
     try{
         if(player.list&&player.list.audios&&player.list.audios.length){
             syncCurrentSong(player,false);
@@ -877,7 +871,6 @@ function serverName(server){
     return map[server]||server;
 }
 
-/* 旧设置里保存过 tencent / baidu，这些不是 go-music-api 的 source，需要转换 */
 function normalizeServer(server){
     var map={tencent:"qq",qqmusic:"qq",baidu:"qianqian",neteasecloud:"netease"};
     var src=String(server||"").trim().toLowerCase();
@@ -946,7 +939,6 @@ function applyPlayerSettings(){
     try{p.order=settings.random?"random":"list"}catch(e){}
 }
 
-/* 修复：APlayer 折叠列表靠 .aplayer-list-hide 类实现，而非 display */
 function showList(force){
     var host=$("aplayer");
     var list=host.querySelector(".aplayer-list");

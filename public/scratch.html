@@ -699,7 +699,7 @@
 </head>
 <body>
 <header class="topbar">
-    <a class="back" href="/mall.html">← 积分商城</a>
+    <a class="back" href="/">← 返回首页</a>
     <div class="brand">幸运刮刮乐 <small>LUCKY SCRATCH</small></div>
     <button class="verify-trigger" id="verifyOpen">条码核验</button>
     <div class="wallet">
@@ -744,7 +744,7 @@
             1. 前往积分商城购买「🎫 刮刮乐」（888 积分，单日限购 1 次）<br>
             2. 支付成功后进入邮箱领取刮刮乐卡密<br>
             3. 回到本页输入卡密即可开始刮奖<br>
-            <b>提示</b>：数字与上方中奖号码一致即中该格奖金，20 格全部刮完后奖金自动存入理财钱包；商品一经购买不可退款。
+            <b>提示</b>：数字与上方中奖号码一致即中该格奖金，20 格全部刮完后需完成条码核验，奖金才会存入理财钱包；商品一经购买不可退款。
         </div>
     </section>
     <section class="game-panel" id="gamePanel">
@@ -761,11 +761,11 @@
                     <div class="winning-label">中奖号码<small>WINNING NUMBER</small></div>
                     <div class="winning-number" id="winningNumber">---</div>
                 </div>
-                <p class="rule-line">刮开下方 <b>20</b> 个覆盖区，若刮出的数字与上方 <b>中奖号码</b> 完全一致，即中该格上方所示奖金；<b>20 格全部刮开</b>后，奖金自动存入理财钱包。</p>
+                <p class="rule-line">刮开下方 <b>20</b> 个覆盖区，若刮出的数字与上方 <b>中奖号码</b> 完全一致，即中该格上方所示奖金；<b>20 格全部刮开</b>后需完成<b>条码核验</b>，奖金才会存入理财钱包。</p>
                 <div class="grid" id="grid"></div>
                 <div class="ticket-foot">
                     <div class="fine">
-                        <b>兑奖说明</b>：本票奖金以积分形式发放，全部覆盖区刮开后自动入账，无需人工兑奖；<br>
+                        <b>兑奖说明</b>：本票奖金以积分形式发放，全部覆盖区刮开后需在<b>条码核验</b>中完成入账；<br>
                         本票仅限购买账号本人使用，不可转赠、不可退款、不可回收；伪造必究。
                     </div>
                     <div class="barcode-zone">
@@ -795,6 +795,7 @@
         <div class="amount"><span id="resultAmount">0</span><small>积分</small></div>
         <p class="desc" id="resultDesc"></p>
         <div class="result-actions">
+            <button class="primary" id="resultVerifyBtn">条码核验入账</button>
             <a class="primary" href="/fund.html">查看理财钱包</a>
             <button class="ghost" id="closeResult">知道了</button>
         </div>
@@ -820,10 +821,12 @@
     var csrfPromise = null;
     var state = {
         code: '',
+        serial: '',
         winningNumber: '',
         cells: [],
         revealed: {},
         completed: false,
+        settled: false,
         started: false,
         revealing: {},
         soundOn: true
@@ -1247,8 +1250,10 @@
             }
             updateProgress(data.revealCount);
             setFund(data.fundBalance);
+            if (data.serial) state.serial = data.serial;
             if (data.completed) {
                 state.completed = true;
+                state.settled = false;
                 if (Array.isArray(data.cells)) {
                     data.cells.forEach(function (cell) {
                         var cellEl = document.querySelector('.cell[data-index="' + cell.index + '"]');
@@ -1262,7 +1267,7 @@
                     });
                 }
                 setTimeout(function () {
-                    showResult(data.totalPrize || 0, data.fundBalance);
+                    showResult(data.totalPrize || 0, data.fundBalance, false);
                 }, 520);
             }
         }).catch(function (error) {
@@ -1301,24 +1306,38 @@
         setTimeout(function () { layer.innerHTML = ''; }, 4800);
     }
 
-    function showResult(prize, fund) {
+    function showResult(prize, fund, settled) {
         var win = Number(prize) > 0;
+        var isSettled = settled !== false;
         $('resultSeal').textContent = win ? '🎉' : '🍀';
-        $('resultTitle').textContent = win ? '恭喜中奖' : '谢谢惠顾';
+        if (isSettled) {
+            $('resultTitle').textContent = win ? '恭喜中奖' : '谢谢惠顾';
+        } else {
+            $('resultTitle').textContent = '待条码核验入账';
+        }
         $('resultAmount').textContent = formatPrize(prize);
-        $('resultDesc').innerHTML = win
-            ? '奖金已自动存入你的 <b>理财钱包</b>，可随时前往查看或提现。'
-            : '本次未刮出与中奖号码一致的格子，好运下次再来。';
+        if (isSettled) {
+            $('resultDesc').innerHTML = win
+                ? '奖金已核验入账，存入你的 <b>理财钱包</b>，可随时前往查看或提现。'
+                : '本次未刮出与中奖号码一致的格子，好运下次再来。';
+        } else {
+            $('resultDesc').innerHTML = win
+                ? '20 格已全部刮开，奖金<b>尚未入账</b>。请点击「条码核验入账」，核验彩票条码后奖金才会存入理财钱包。'
+                : '20 格已全部刮开，请点击「条码核验入账」完成彩票核验。';
+        }
+        $('resultVerifyBtn').style.display = isSettled ? 'none' : 'inline-flex';
         $('resultOverlay').classList.add('show');
         setFund(fund);
-        if (win) confetti();
+        if (win && isSettled) confetti();
     }
 
     function applyTicket(data) {
         state.code = data.code;
+        state.serial = data.serial || '';
         state.winningNumber = data.winningNumber;
         state.cells = data.cells || [];
         state.completed = !!data.completed;
+        state.settled = !!data.settled;
         state.revealed = {};
         state.revealing = {};
         state.started = true;
@@ -1343,7 +1362,7 @@
         });
         if (state.completed) {
             setTimeout(function () {
-                showResult(data.totalPrize || 0, data.fundBalance);
+                showResult(data.totalPrize || 0, data.fundBalance, state.settled);
             }, 420);
         }
     }
@@ -1404,7 +1423,8 @@
     var VERIFY_STATUS = {
         unused: '已售出，尚未刮开',
         active: '已激活，正在刮奖',
-        claimed: '已完成兑奖',
+        finished: '已刮完，待条码核验入账',
+        claimed: '已完成条码核验并入账',
         void: '已作废'
     };
 
@@ -1428,10 +1448,14 @@
                     box.innerHTML = '<span class="bad">未查询到该流水号，请核对后重试</span>';
                     return;
                 }
+                if (data.canSettle) {
+                    settleTicket(digits, box);
+                    return;
+                }
                 var html = '<span class="ok">✔ 彩票真实有效</span><br>';
                 html += '期号：<b>第 ' + (data.issueNo || '--') + ' 期</b><br>';
                 html += '状态：<b>' + (VERIFY_STATUS[data.status] || data.status) + '</b>';
-                if (data.completed) {
+                if (data.completed && data.isOwner) {
                     html += '<br>兑奖金额：<b>' + formatPrize(data.totalPrize) + ' 积分</b>';
                 }
                 box.innerHTML = html;
@@ -1439,6 +1463,28 @@
             .catch(function () {
                 box.innerHTML = '<span class="bad">网络异常，请稍后重试</span>';
             });
+    }
+
+    function settleTicket(serial, box) {
+        box.innerHTML = '核验通过，正在入账…';
+        api('/api/scratch/settle', {
+            method: 'POST',
+            body: JSON.stringify({ serial: serial })
+        }).then(function (data) {
+            var prize = Number(data.creditedPrize || data.totalPrize || 0);
+            var fund = data.fundBalance;
+            box.innerHTML = '<span class="ok">✔ 条码核验通过，奖金已入账</span><br>'
+                + '期号：<b>第 ' + (data.issueNo || '--') + ' 期</b><br>'
+                + '入账金额：<b>' + formatPrize(prize) + ' 积分</b>';
+            state.completed = true;
+            state.settled = true;
+            setFund(fund);
+            $('verifyOverlay').classList.remove('show');
+            showResult(prize, fund, true);
+            showToast('条码核验成功，' + formatPrize(prize) + ' 积分已存入理财钱包');
+        }).catch(function (error) {
+            box.innerHTML = '<span class="bad">' + (error.message || '入账失败，请稍后重试') + '</span>';
+        });
     }
 
     function openVerify(serial) {
@@ -1449,7 +1495,11 @@
         else $('verifyInput').focus();
     }
 
-    $('verifyOpen').addEventListener('click', function () { openVerify(''); });
+    $('verifyOpen').addEventListener('click', function () { openVerify(state.serial || ''); });
+    $('resultVerifyBtn').addEventListener('click', function () {
+        $('resultOverlay').classList.remove('show');
+        openVerify(state.serial || '');
+    });
     $('verifyClose').addEventListener('click', function () { $('verifyOverlay').classList.remove('show'); });
     $('verifyBtn').addEventListener('click', function () { runVerify($('verifyInput').value); });
     $('verifyInput').addEventListener('keydown', function (event) {

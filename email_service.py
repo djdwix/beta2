@@ -1214,7 +1214,6 @@ def send_refund_verification_email(username, to_email, order, refund_points, tok
     return _send_email_sync(to_email, subject, text_body, html_body=html_body)
 
 def send_account_migration_email(old_username, old_email, new_username, new_email, token):
-    """发送账号数据迁移验证邮件（发送到原账号邮箱），参考退款验证邮件样式"""
     if not SMTP_EMAIL or not SMTP_PASSWORD:
         logger.error("SMTP配置不完整，无法发送账号迁移验证邮件")
         return False, "邮件服务配置不完整"

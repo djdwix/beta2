@@ -26,8 +26,6 @@ from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from dotenv import load_dotenv
-from authlib.integrations.flask_client import OAuth
-from urllib.parse import urlencode
 from flask import redirect
 import logging
 import threading
@@ -64,10 +62,6 @@ for handler in logging.root.handlers:
 
 load_dotenv()
 
-GITHUB_CLIENT_ID = os.getenv('GITHUB_CLIENT_ID', '')
-GITHUB_CLIENT_SECRET = os.getenv('GITHUB_CLIENT_SECRET', '')
-GITHUB_REDIRECT_URI = os.getenv('GITHUB_REDIRECT_URI', '')
-
 def detect_server_base_url():
     env_url = os.getenv('SITE_BASE_URL', '').strip()
     if env_url:
@@ -94,11 +88,7 @@ def detect_server_base_url():
 
 SERVER_BASE_URL = detect_server_base_url()
 
-if not GITHUB_REDIRECT_URI:
-    GITHUB_REDIRECT_URI = f'{SERVER_BASE_URL}/api/auth/github/callback'
-
 log.info(f"Server base URL: {SERVER_BASE_URL}")
-log.info(f"GitHub OAuth redirect URI: {GITHUB_REDIRECT_URI}")
 
 email_service.SERVER_BASE_URL = SERVER_BASE_URL
 
@@ -508,29 +498,6 @@ if not CORS_ALLOWED_ORIGINS or CORS_ALLOWED_ORIGINS == ['']:
 
 CORS(app, supports_credentials=True, origins=CORS_ALLOWED_ORIGINS)
 bcrypt = Bcrypt(app)
-
-oauth = OAuth(app)
-github = None
-
-def init_github_oauth():
-    global github
-    if GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET:
-        github = oauth.register(
-            name='github',
-            client_id=GITHUB_CLIENT_ID,
-            client_secret=GITHUB_CLIENT_SECRET,
-            access_token_url='https://github.com/login/oauth/access_token',
-            access_token_params=None,
-            authorize_url='https://github.com/login/oauth/authorize',
-            authorize_params=None,
-            api_base_url='https://api.github.com/',
-            client_kwargs={'scope': 'read:user user:email'},
-        )
-        log.info("GitHub OAuth initialized")
-    else:
-        log.warning("GitHub OAuth not configured (missing GITHUB_CLIENT_ID or GITHUB_CLIENT_SECRET)")
-
-init_github_oauth()
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), 'data')
 if not os.path.exists(DATA_DIR):
@@ -1362,27 +1329,11 @@ def migrate_user_data():
         if 'old_email' not in user_data:
             user_data['old_email'] = ''
             modified = True
-        if 'github_id' not in user_data:
-            user_data['github_id'] = ''
-            modified = True
-        if 'github_username' not in user_data:
-            user_data['github_username'] = ''
-            modified = True
-        if 'github_bound_at' not in user_data:
-            user_data['github_bound_at'] = 0
-            modified = True
-        if 'github_avatar' not in user_data:
-            user_data['github_avatar'] = ''
-            modified = True
         if 'login_token' not in user_data:
             user_data['login_token'] = ''
             modified = True
         if 'login_token_issued_at' not in user_data:
             user_data['login_token_issued_at'] = 0
-            modified = True
-        if 'github_access_token' not in user_data:
-            user_data['github_access_token'] = ''
-            modified = True
             modified = True
         if 'membership' not in user_data:
             user_data['membership'] = {
@@ -1444,12 +1395,14 @@ CHECKIN_BONUS_MIN = 300
 CHECKIN_BONUS_MAX = 1800
 NEW_USER_PROTECT_DAYS = 14
 NEW_USER_BONUS_RATIO = 0.15
+IDENTITY_REWARD_POINTS = 88.88
 SYSTEM_POINTS_BURN_THRESHOLD = 85000
 
 refund_tickets = {}
 REFUND_TICKET_TTL = 1800
 REFUND_COOLDOWN_SECONDS = 30
 REFUND_EMAIL_THRESHOLD = 100
+USED_CARD_REFUND_RATIO = 0.05
 
 _music_status_cache = {'ts': 0, 'ok': False}
 _MUSIC_STATUS_TTL = 30
@@ -1956,10 +1909,25 @@ def generate_premium_boost_code():
 def generate_scratch_code():
     return _generate_code()
 
+def grant_scratch_code(username, source='system_reward'):
+    code = generate_scratch_code()
+    scratch_codes[code] = {
+        'code': code,
+        'username': username,
+        'type': 'scratch',
+        'used': False,
+        'recycled': False,
+        'createdAt': int(time.time() * 1000),
+        'adminGranted': False,
+        'source': source
+    }
+    save_scratch_codes()
+    return code
+
 SCRATCH_CELL_COUNT = 20
 SCRATCH_MAX_PRIZE = 88888
 SCRATCH_PRICE = 888
-# 开奖算法参数：中奖格数分布与单格奖金权重。开奖与概率公示共用这一份数据源。
+SCRATCH_USED_RETENTION_MS = 8 * 60 * 60 * 1000
 SCRATCH_WIN_COUNT_TABLE = (
     (0, 0.50),
     (1, 0.32),
@@ -1975,7 +1943,6 @@ SCRATCH_BACK_TABLE = (
     (8, 34), (18, 30), (88, 20), (188, 10), (888, 4),
     (1888, 1.6), (8888, 0.3), (18888, 0.1)
 )
-# 概率公示使用的总奖金档位（互不重叠，合计 100%）
 SCRATCH_PAYOUT_BANDS = (
     (88888, 88888),
     (18888, 88887),
@@ -2001,7 +1968,6 @@ def _scratch_weighted_pick(rng, pairs):
     return pairs[-1][0]
 
 def _scratch_settle_prizes(prizes):
-    """按实际开奖逻辑结算中奖格奖金：超过封顶时按比例缩放并削减溢出。"""
     values = [int(p) for p in prizes]
     total = sum(values)
     if total > SCRATCH_MAX_PRIZE:
@@ -2060,7 +2026,6 @@ def build_scratch_ticket(code):
 _scratch_odds_cache = None
 
 def build_scratch_odds():
-    """按真实开奖参数精确枚举所有可能结果，得到单张总奖金分布。"""
     global _scratch_odds_cache
     if _scratch_odds_cache is not None:
         return _scratch_odds_cache
@@ -2949,13 +2914,8 @@ def delete_user_completely(username):
     if username in user_code_limits:
         del user_code_limits[username]
         save_user_code_limits()
-    records_to_remove = []
-    for code, record in user_cdk_records.items():
-        if record.get('username') == username:
-            records_to_remove.append(code)
-    for code in records_to_remove:
-        del user_cdk_records[code]
-    if records_to_remove:
+    if username in user_cdk_records:
+        del user_cdk_records[username]
         save_user_cdk_records()
     coupons_to_remove = []
     for cid, coupon in user_coupons.items():
@@ -3297,6 +3257,19 @@ def normalize_cdk_rewards(package):
     if not reward_type:
         return []
     return [{'type': reward_type, 'value': reward_value, 'quantity': reward_quantity}]
+
+def get_user_registration_days(user_data):
+    created_at_str = user_data.get('createdAt', '')
+    if not created_at_str:
+        return None
+    try:
+        created_at = datetime.fromisoformat(created_at_str)
+        delta = datetime.now() - created_at
+        if delta.total_seconds() < 0:
+            return None
+        return delta.days
+    except Exception:
+        return None
 
 def get_user_today_pool_reward(username):
     user_bases = build_user_bases()
@@ -3717,6 +3690,13 @@ def cleanup_all_expired_data():
     for code, data in scratch_codes.items():
         if data.get('recycled', False):
             scratch_codes_to_remove.append(code)
+            continue
+        if data.get('used', False):
+            delete_at = int(data.get('deleteAt', 0) or 0)
+            if delete_at <= 0:
+                delete_at = int(data.get('usedAt', 0) or 0) + SCRATCH_USED_RETENTION_MS
+            if delete_at > 0 and current_time >= delete_at:
+                scratch_codes_to_remove.append(code)
     for code in scratch_codes_to_remove:
         del scratch_codes[code]
     if scratch_codes_to_remove:
@@ -3733,7 +3713,9 @@ def cleanup_all_expired_data():
     cdk_packages_to_remove = []
     for code, package in cdk_packages.items():
         if package.get('used', False):
-            cdk_packages_to_remove.append(code)
+            used_at = int(package.get('used_at', 0) or 0)
+            if used_at > 0 and current_time >= used_at + 365 * 86400000:
+                cdk_packages_to_remove.append(code)
         elif package.get('is_universal', False):
             expiry_time_ms = package.get('expiry_time', 0)
             if expiry_time_ms > 0 and current_time > expiry_time_ms:
@@ -4367,16 +4349,16 @@ def calc_refund_amount(order, username):
                 refund_points = points_price
                 reason = f'所有卡密({total_codes}张)未使用，全额退款'
             elif used_count == total_codes:
-                refund_amount = round(final_price * 0.2, 2)
-                refund_points = round(points_price * 0.2, 2)
-                reason = f'所有卡密({total_codes}张)已使用，退款20%'
+                refund_amount = round(final_price * USED_CARD_REFUND_RATIO, 2)
+                refund_points = round(points_price * USED_CARD_REFUND_RATIO, 2)
+                reason = f'所有卡密({total_codes}张)已使用，退款{int(USED_CARD_REFUND_RATIO * 100)}%'
             else:
                 unused_count = total_codes - used_count
                 per_price = final_price / total_codes
                 per_points = points_price / total_codes
-                refund_amount = round(per_price * unused_count + per_price * used_count * 0.2, 2)
-                refund_points = round(per_points * unused_count + per_points * used_count * 0.2, 2)
-                reason = f'卡密 {unused_count}张未使用全额退款，{used_count}张已使用退款20%'
+                refund_amount = round(per_price * unused_count + per_price * used_count * USED_CARD_REFUND_RATIO, 2)
+                refund_points = round(per_points * unused_count + per_points * used_count * USED_CARD_REFUND_RATIO, 2)
+                reason = f'卡密 {unused_count}张未使用全额退款，{used_count}张已使用退款{int(USED_CARD_REFUND_RATIO * 100)}%'
                 detail = f'未使用: {unused_count}张, 已使用: {used_count}张'
     elif product_type == 'gateway':
         card = gateway_cards.get(username, {})
@@ -5908,10 +5890,6 @@ def perform_refund_risk_check(username, refund_points):
     if not qq_number:
         risk_score += 5
         risk_details.append({'text': '未绑定QQ号', 'score': 5})
-    github_id = user_data.get('github_id', '')
-    if not github_id:
-        risk_score += 10
-        risk_details.append({'text': '未绑定GitHub账号', 'score': 10})
     if total_points < 50:
         risk_score += 10
         risk_details.append({'text': '总积分低于50', 'score': 10})
@@ -6107,9 +6085,11 @@ def admin_get_codes():
 @app.route('/api/admin/cdk/list', methods=['GET'])
 def admin_cdk_list():
     from_ai = request.args.get('from_ai', 'false').lower() == 'true'
+    query_username = ''
     if from_ai:
         if 'user' not in session:
             return jsonify({'error': '请先登录'}), 401
+        query_username = session['user']['username']
     else:
         admin_token = request.headers.get('X-Admin-Token', '')
         if not admin_token or admin_token not in admin_sessions:
@@ -6127,13 +6107,18 @@ def admin_cdk_list():
             'premium_point_code': '高级积分卡密',
             'special_point_code': '特殊积分卡密',
             'makeup_code': '补签卡',
-        'gamblers_code': '赌神积分卡',
-        'box_code': '盲盒卡',
-        'premium_boost_code': '高级加成卡',
-        'scratch_code': '刮刮乐'
+            'gamblers_code': '赌神积分卡',
+            'box_code': '盲盒卡',
+            'premium_boost_code': '高级加成卡',
+            'scratch_code': '刮刮乐'
         }
+        user_records = user_cdk_records.get(query_username, {}) if from_ai else {}
         for code, package in cdk_packages.items():
-            if package.get('used', False):
+            package_used = package.get('used', False)
+            used_by = package.get('used_by', '')
+            record = user_records.get(code)
+            claimed = bool(record) or (package_used and used_by == query_username)
+            if package_used and used_by != query_username:
                 continue
             start_time_ms = package.get('start_time', 0)
             expiry_time_ms = package.get('expiry_time', 0)
@@ -6159,6 +6144,10 @@ def admin_cdk_list():
                 'is_universal': package.get('is_universal', False),
                 'min_total_days': package.get('min_total_days', 0),
                 'min_consecutive_days': package.get('min_consecutive_days', 0),
+                'min_register_days': package.get('min_register_days', 0),
+                'max_register_days': package.get('max_register_days', 0),
+                'claimed': claimed,
+                'claimed_at': record.get('exchanged_at', 0) if record else (package.get('used_at', 0) if claimed else 0),
                 'start_time': start_time_ms,
                 'expiry_time': expiry_time_ms,
                 'created_at': package.get('created_at', 0)
@@ -6179,7 +6168,7 @@ def admin_cdk_list():
                 'status': 'available',
                 'icon': '🎫',
                 'title': '可用CDK列表',
-                'message': f'当前有 {len(available_cdks)} 个可用的CDK礼包码',
+                'message': f'共查询到 {len(available_cdks)} 个CDK礼包码',
                 'cdks': available_cdks[:10]
             })
         return jsonify({'success': True, 'cdks': available_cdks})
@@ -6435,6 +6424,7 @@ def admin_get_stats():
     })
 
 @app.route('/api/admin/cdk/packages', methods=['GET'])
+@admin_login_required
 def admin_get_cdk_packages():
     packages_list = []
     for code, package in cdk_packages.items():
@@ -6453,7 +6443,9 @@ def admin_get_cdk_packages():
             'expiry_time': package.get('expiry_time', 0),
             'created_at': package.get('created_at', 0),
             'min_total_days': package.get('min_total_days', 0),
-            'min_consecutive_days': package.get('min_consecutive_days', 0)
+            'min_consecutive_days': package.get('min_consecutive_days', 0),
+            'min_register_days': package.get('min_register_days', 0),
+            'max_register_days': package.get('max_register_days', 0)
         })
     return jsonify({'packages': packages_list})
 
@@ -6467,14 +6459,29 @@ def admin_create_cdk_package():
     is_universal = data.get('is_universal', False)
     start_time_str = data.get('start_time', '')
     expiry_time_str = data.get('expiry_time', '')
-    min_total_days = int(data.get('min_total_days', 0))
-    min_consecutive_days = int(data.get('min_consecutive_days', 0))
+    try:
+        min_total_days = int(data.get('min_total_days', 0) or 0)
+        min_consecutive_days = int(data.get('min_consecutive_days', 0) or 0)
+        min_register_days = int(data.get('min_register_days', 0) or 0)
+        max_register_days = int(data.get('max_register_days', 0) or 0)
+    except Exception:
+        return jsonify({'error': '签到或注册天数限制必须是整数'}), 400
     if not name:
         return jsonify({'error': '请填写CDK名称'}), 400
     if not validate_cdk_name(name):
         return jsonify({'error': 'CDK名称仅限小写字母和数字，长度3-32位'}), 400
     if name in cdk_packages:
         return jsonify({'error': 'CDK名称已存在'}), 400
+    if min_total_days < 0 or min_total_days > 36500:
+        return jsonify({'error': '累计签到天数限制必须在0-36500之间'}), 400
+    if min_consecutive_days < 0 or min_consecutive_days > 36500:
+        return jsonify({'error': '连续签到天数限制必须在0-36500之间'}), 400
+    if min_register_days < 0 or min_register_days > 36500:
+        return jsonify({'error': '注册天数下限必须在0-36500之间'}), 400
+    if max_register_days < 0 or max_register_days > 36500:
+        return jsonify({'error': '注册天数上限必须在0-36500之间'}), 400
+    if max_register_days > 0 and min_register_days > max_register_days:
+        return jsonify({'error': '注册天数下限不能大于上限'}), 400
     if not isinstance(rewards, list) or len(rewards) == 0:
         return jsonify({'error': '请至少添加一项奖励'}), 400
     if len(rewards) > 10:
@@ -6539,7 +6546,9 @@ def admin_create_cdk_package():
         'expiry_time': expiry_time_ms,
         'created_at': current_time,
         'min_total_days': min_total_days,
-        'min_consecutive_days': min_consecutive_days
+        'min_consecutive_days': min_consecutive_days,
+        'min_register_days': min_register_days,
+        'max_register_days': max_register_days
     }
     save_cdk_packages()
     return jsonify({
@@ -6578,6 +6587,8 @@ def exchange_cdk():
     if not package:
         return jsonify({'error': 'CDK礼包码无效'}), 400
     if package.get('used', False):
+        if package.get('used_by') == username:
+            return jsonify({'error': '您已经领取过此CDK礼包码'}), 400
         return jsonify({'error': 'CDK礼包码已被使用'}), 400
     current_time = int(time.time() * 1000)
     start_time_ms = package.get('start_time', 0)
@@ -6596,15 +6607,21 @@ def exchange_cdk():
         return jsonify({'error': f'需要累计签到{min_total_days}天，当前累计签到{user_total_days}天'}), 400
     if min_consecutive_days > 0 and user_consecutive_days < min_consecutive_days:
         return jsonify({'error': f'需要连续签到{min_consecutive_days}天，当前连续签到{user_consecutive_days}天'}), 400
-    if not package.get('is_universal', False):
-        package['used'] = True
-        package['used_by'] = username
-        package['used_at'] = current_time
-        save_cdk_packages()
-    else:
-        user_records = user_cdk_records.get(username, {})
-        if cdk_code in user_records:
-            return jsonify({'error': '您已经兑换过此CDK礼包码'}), 400
+    min_register_days = package.get('min_register_days', 0)
+    max_register_days = package.get('max_register_days', 0)
+    if min_register_days > 0 or max_register_days > 0:
+        registration_days = get_user_registration_days(user_data)
+        if registration_days is None:
+            return jsonify({'error': '无法验证注册时间，暂时无法领取该CDK'}), 400
+        if min_register_days > 0 and registration_days < min_register_days:
+            return jsonify({'error': f'注册满{min_register_days}天才可领取，当前已注册{registration_days}天'}), 400
+        if max_register_days > 0 and registration_days > max_register_days:
+            return jsonify({'error': f'仅限注册{max_register_days}天内领取，当前已注册{registration_days}天'}), 400
+    user_records = user_cdk_records.get(username, {})
+    if cdk_code in user_records:
+        return jsonify({'error': '您已经兑换过此CDK礼包码'}), 400
+    if not package.get('is_universal', False) and package.get('used_by') == username:
+        return jsonify({'error': '您已经领取过此CDK礼包码'}), 400
     rewards = normalize_cdk_rewards(package)
     if not rewards:
         return jsonify({'error': 'CDK奖励配置异常'}), 400
@@ -6705,16 +6722,20 @@ def exchange_cdk():
         return jsonify({'error': 'CDK奖励配置异常，无可发放奖励'}), 400
     save_mail_attachments()
     reward_description = ' + '.join(reward_descriptions)
-    if package.get('is_universal', False):
-        if username not in user_cdk_records:
-            user_cdk_records[username] = {}
-        user_cdk_records[username][cdk_code] = {
-            'cdk_code': cdk_code,
-            'cdk_name': package.get('name', ''),
-            'exchanged_at': current_time,
-            'reward_description': reward_description
-        }
-        save_user_cdk_records()
+    if not package.get('is_universal', False):
+        package['used'] = True
+        package['used_by'] = username
+        package['used_at'] = current_time
+        save_cdk_packages()
+    if username not in user_cdk_records:
+        user_cdk_records[username] = {}
+    user_cdk_records[username][cdk_code] = {
+        'cdk_code': cdk_code,
+        'cdk_name': package.get('name', ''),
+        'exchanged_at': current_time,
+        'reward_description': reward_description
+    }
+    save_user_cdk_records()
     response_time = int((time.time() - start_time) * 1000)
     return jsonify({
         'success': True,
@@ -8534,26 +8555,32 @@ def buy_scratch_code():
 def _scratch_public_state(entry):
     ticket = entry.get('ticket') or {}
     revealed = set(entry.get('revealed') or [])
-    completed = bool(entry.get('used', False))
+    settled = bool(entry.get('used', False))
+    finished = bool(entry.get('finished', False)) or settled
     cells = []
     for cell in ticket.get('cells', []):
-        is_revealed = completed or cell['index'] in revealed
+        is_revealed = finished or cell['index'] in revealed
         cells.append({
             'index': cell['index'],
             'prize': cell['prize'],
             'revealed': is_revealed,
             'number': cell['number'] if is_revealed else None
         })
+    total_prize = ticket.get('totalPrize', 0) if finished else 0
     return {
         'code': entry.get('code', ''),
         'serial': _scratch_serial_for(entry.get('code', '')),
         'issueNo': _scratch_issue_for(entry),
         'winningNumber': ticket.get('winningNumber', ''),
         'cells': cells,
-        'revealCount': len(cells) if completed else len(revealed),
+        'revealCount': len(cells) if finished else len(revealed),
         'totalCells': SCRATCH_CELL_COUNT,
-        'completed': completed,
-        'totalPrize': ticket.get('totalPrize', 0) if completed else 0,
+        'completed': finished,
+        'finished': finished,
+        'settled': settled,
+        'settlePending': finished and not settled,
+        'totalPrize': total_prize,
+        'creditedPrize': total_prize if settled else 0,
         'maxPrize': SCRATCH_MAX_PRIZE
     }
 
@@ -8573,6 +8600,8 @@ def scratch_start():
             return jsonify({'error': '该刮刮乐不属于当前用户'}), 403
         if entry.get('recycled', False):
             return jsonify({'error': '该刮刮乐已失效'}), 400
+        if entry.get('used', False):
+            return jsonify({'error': '该刮刮乐卡密已使用，不可再次输入使用'}), 400
         if not entry.get('ticket'):
             entry['ticket'] = build_scratch_ticket(code)
             entry['revealed'] = entry.get('revealed', [])
@@ -8613,6 +8642,13 @@ def scratch_reveal():
             state['success'] = True
             state['fundBalance'] = get_user_fund_balance(username)
             return jsonify(state)
+        if entry.get('finished', False):
+            state = _scratch_public_state(entry)
+            state['success'] = True
+            state['index'] = index
+            state['number'] = next((c['number'] for c in entry.get('ticket', {}).get('cells', []) if c['index'] == index), None)
+            state['fundBalance'] = get_user_fund_balance(username)
+            return jsonify(state)
         revealed = entry.setdefault('revealed', [])
         if index not in revealed:
             revealed.append(index)
@@ -8621,15 +8657,12 @@ def scratch_reveal():
         if not cell:
             return jsonify({'error': '刮奖位置无效'}), 400
         completed = False
-        credited = 0
         if len(revealed) >= SCRATCH_CELL_COUNT:
             completed = True
-            credited = ticket.get('totalPrize', 0)
-            entry['used'] = True
-            entry['usedAt'] = int(time.time() * 1000)
-            entry['prize'] = credited
+            entry['finished'] = True
+            entry['finishedAt'] = int(time.time() * 1000)
+            entry['prize'] = ticket.get('totalPrize', 0)
             entry['revealed'] = list(range(SCRATCH_CELL_COUNT))
-            credit_scratch_prize(username, credited, code)
         save_scratch_codes()
         response = {
             'success': True,
@@ -8639,14 +8672,72 @@ def scratch_reveal():
             'revealCount': SCRATCH_CELL_COUNT if completed else len(revealed),
             'totalCells': SCRATCH_CELL_COUNT,
             'completed': completed,
-            'credited': credited,
+            'credited': 0,
+            'settlePending': completed,
+            'serial': _scratch_serial_for(code),
             'fundBalance': get_user_fund_balance(username),
             'winningNumber': ticket.get('winningNumber', '')
         }
         if completed:
-            response['totalPrize'] = credited
+            response['totalPrize'] = ticket.get('totalPrize', 0)
             response['cells'] = _scratch_public_state(entry)['cells']
         return jsonify(response)
+
+@app.route('/api/scratch/settle', methods=['POST'])
+@csrf_protect
+@login_required
+@identity_required
+@limiter.limit(RATE_LIMITS['scratch_verify'])
+def scratch_settle():
+    username = session['user']['username']
+    data = request.get_json(silent=True) or {}
+    serial = re.sub(r'\D', '', str(data.get('serial') or ''))
+    code = (data.get('code') or '').strip().upper()
+    if len(serial) != 12:
+        return jsonify({'error': '彩票条码应为 12 位数字'}), 400
+    with scratch_lock:
+        entry = None
+        if code:
+            candidate = scratch_codes.get(code)
+            if candidate and _scratch_serial_for(code) == serial:
+                entry = candidate
+        if entry is None:
+            for candidate in scratch_codes.values():
+                candidate_code = candidate.get('code', '')
+                if candidate_code and _scratch_serial_for(candidate_code) == serial:
+                    entry = candidate
+                    break
+        if entry is None:
+            return jsonify({'error': '未查询到该条码对应的刮刮乐'}), 404
+        if entry.get('username') != username:
+            return jsonify({'error': '该刮刮乐不属于当前用户'}), 403
+        if entry.get('recycled', False):
+            return jsonify({'error': '该刮刮乐已失效'}), 400
+        if entry.get('used', False):
+            state = _scratch_public_state(entry)
+            state['success'] = True
+            state['alreadySettled'] = True
+            state['fundBalance'] = get_user_fund_balance(username)
+            return jsonify(state)
+        if not entry.get('finished', False):
+            return jsonify({'error': '请先刮开全部格子后再进行条码核验入账'}), 400
+        ticket = entry.get('ticket') or {}
+        prize = ticket.get('totalPrize', 0)
+        now_ms = int(time.time() * 1000)
+        entry['used'] = True
+        entry['usedAt'] = now_ms
+        entry['settledAt'] = now_ms
+        entry['deleteAt'] = now_ms + SCRATCH_USED_RETENTION_MS
+        entry['prize'] = prize
+        entry['serial'] = serial
+        entry['revealed'] = list(range(SCRATCH_CELL_COUNT))
+        credit_scratch_prize(username, prize, entry.get('code', ''))
+        save_scratch_codes()
+        state = _scratch_public_state(entry)
+        state['success'] = True
+        state['credited'] = prize
+        state['fundBalance'] = get_user_fund_balance(username)
+        return jsonify(state)
 
 @app.route('/api/scratch/verify', methods=['GET'])
 @limiter.limit(RATE_LIMITS['scratch_verify'])
@@ -8666,28 +8757,37 @@ def scratch_verify():
                 break
     if not found:
         return jsonify({'success': True, 'valid': False})
+    viewer = (session.get('user') or {}).get('username')
+    is_owner = bool(viewer and found.get('username') == viewer)
     if found.get('recycled', False):
         status = 'void'
     elif found.get('used', False):
         status = 'claimed'
+    elif found.get('finished', False):
+        status = 'finished'
     elif found.get('ticket'):
         status = 'active'
     else:
         status = 'unused'
-    completed = status == 'claimed'
+    completed = status in ('claimed', 'finished')
+    ticket_prize = found.get('ticket', {}).get('totalPrize', 0) if is_owner else 0
     return jsonify({
         'success': True,
         'valid': True,
         'status': status,
         'issueNo': _scratch_issue_for(found),
         'completed': completed,
-        'totalPrize': found.get('ticket', {}).get('totalPrize', 0) if completed else 0,
+        'settled': status == 'claimed',
+        'settlePending': status == 'finished',
+        'canSettle': is_owner and status == 'finished',
+        'isOwner': is_owner,
+        'totalPrize': ticket_prize if completed else 0,
+        'creditedPrize': ticket_prize if status == 'claimed' else 0,
         'maxPrize': SCRATCH_MAX_PRIZE
     })
 
 @app.route('/api/scratch/odds', methods=['GET'])
 def scratch_odds():
-    """公示刮刮乐真实中奖概率（由当前开奖算法参数实时计算）。"""
     return jsonify(build_scratch_odds())
 
 @app.route('/api/use-gamblers-code', methods=['POST'])
@@ -9999,11 +10099,6 @@ def register():
         'old_email': '',
         'login_token': '',
         'login_token_issued_at': 0,
-        'github_id': '',
-        'github_username': '',
-        'github_avatar': '',
-        'github_bound_at': 0,
-        'github_access_token': '',
         'membership': {
             'is_member': False,
             'activated_at': 0,
@@ -10094,10 +10189,6 @@ def check_auth():
                 'username': username,
                 'email': user_data.get('email', ''),
                 'qq_number': user_data.get('qq_number', ''),
-                'github_id': user_data.get('github_id', ''),
-                'github_username': user_data.get('github_username', ''),
-                'github_avatar': user_data.get('github_avatar', ''),
-                'github_bound': bool(user_data.get('github_id', '')),
                 'totalPoints': user_data.get('totalPoints', 0),
                 'fundBalance': fund_balance,
                 'totalPointsWithFund': total_points_with_fund,
@@ -10125,486 +10216,6 @@ def check_auth():
                 'emailChanged': user_data.get('email_changed', False)
             })
     return jsonify({'authenticated': False})
-
-@app.route('/api/auth/github/status', methods=['GET'])
-def github_oauth_status():
-    return jsonify({
-        'configured': bool(GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET),
-        'client_id': GITHUB_CLIENT_ID[:8] + '...' if GITHUB_CLIENT_ID else '',
-        'redirect_uri': GITHUB_REDIRECT_URI
-    })
-
-
-@app.route('/api/auth/github/login', methods=['GET'])
-def github_login():
-    if not github:
-        return jsonify({'error': 'GitHub登录未配置，请联系管理员'}), 503
-    if request.args.get('bind') == '1' and 'user' in session:
-        session['github_bind_intent'] = True
-    else:
-        session.pop('github_bind_intent', None)
-    redirect_uri = GITHUB_REDIRECT_URI
-    return github.authorize_redirect(redirect_uri)
-
-
-@app.route('/api/auth/github/callback', methods=['GET'])
-def github_callback():
-    if not github:
-        return jsonify({'error': 'GitHub登录未配置，请联系管理员'}), 503
-    try:
-        token = github.authorize_access_token()
-        if not token:
-            return jsonify({'error': 'GitHub授权失败'}), 400
-        resp = github.get('user', token=token)
-        if resp.status_code != 200:
-            return jsonify({'error': '获取GitHub用户信息失败'}), 400
-        github_user = resp.json()
-        github_id = str(github_user.get('id', ''))
-        github_login_name = github_user.get('login', '')
-        github_avatar = github_user.get('avatar_url', '')
-        github_email = github_user.get('email', '')
-        if not github_id:
-            return jsonify({'error': 'GitHub用户信息无效'}), 400
-        try:
-            email_resp = github.get('user/emails', token=token)
-            if email_resp.status_code == 200:
-                emails = email_resp.json()
-                for e in emails:
-                    if e.get('primary') and e.get('verified'):
-                        github_email = e.get('email', '')
-                        break
-                if not github_email:
-                    for e in emails:
-                        if e.get('verified'):
-                            github_email = e.get('email', '')
-                            break
-        except Exception:
-            pass
-        github_email = (github_email or '').strip().lower()
-        bind_intent = session.pop('github_bind_intent', False)
-        current_username = session.get('user', {}).get('username')
-        found_username = None
-        for uname, udata in users.items():
-            if udata.get('github_id') == github_id:
-                found_username = uname
-                break
-        if bind_intent and current_username and current_username in users:
-            session_token = session.get('login_token', '')
-            if not validate_login_token(current_username, session_token):
-                session.clear()
-                session['_csrf_token'] = secrets.token_hex(32)
-                resp = make_response('<html><body><script>alert("您的账号已在其他设备登录，当前会话已失效");window.location.href="/login.html";</script></body></html>')
-                resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-                return resp
-            if found_username and found_username != current_username:
-                resp = make_response('<html><body><script>alert("该GitHub账号已绑定到其他用户");window.location.href="/player_center.html";</script></body></html>')
-                resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-                return resp
-            user_data = users[current_username]
-            user_data['github_id'] = github_id
-            user_data['github_username'] = github_login_name
-            user_data['github_avatar'] = github_avatar
-            user_data['github_bound_at'] = int(time.time() * 1000)
-            user_data['github_access_token'] = token.get('access_token', '')
-            save_users()
-            session.pop('github_pending', None)
-            invalidate_user_caches(current_username)
-            resp = make_response('<html><body><script>window.location.href="/player_center.html?github_bound=1";</script></body></html>')
-            resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-            return resp
-        if found_username:
-            if is_login_restricted(found_username):
-                resp = make_response('<html><body><script>alert("账号已被限制登录，请联系管理员");window.location.href="/login.html";</script></body></html>')
-                resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-                return resp
-            login_token = issue_login_token(found_username)
-            if not login_token:
-                resp = make_response('<html><body><script>alert("登录失败，请重试");window.location.href="/login.html";</script></body></html>')
-                resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-                return resp
-            session.clear()
-            session['user'] = {'username': found_username}
-            session['login_token'] = login_token
-            new_csrf = secrets.token_hex(32)
-            session['_csrf_token'] = new_csrf
-            session.permanent = True
-            users[found_username]['lastLoginDate'] = datetime.now().strftime('%Y-%m-%d')
-            users[found_username]['github_username'] = github_login_name
-            users[found_username]['github_avatar'] = github_avatar
-            users[found_username]['github_access_token'] = token.get('access_token', '')
-            save_users()
-            invalidate_user_caches(found_username)
-            resp = make_response('<html><body><script>window.location.href="/";</script></body></html>')
-            resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-            resp.set_cookie('csrf_token', new_csrf, max_age=CSRF_TOKEN_TTL, path='/', samesite='Strict', secure=request.is_secure)
-            return resp
-        if github_email:
-            matched_username = None
-            for uname, udata in users.items():
-                if (udata.get('email') or '').strip().lower() == github_email:
-                    matched_username = uname
-                    break
-            if matched_username:
-                if is_login_restricted(matched_username):
-                    resp = make_response('<html><body><script>alert("账号已被限制登录，请联系管理员");window.location.href="/login.html";</script></body></html>')
-                    resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-                    return resp
-                user_data = users[matched_username]
-                old_github_id = user_data.get('github_id', '')
-                if old_github_id and old_github_id != github_id:
-                    log.info(f"User {matched_username} github binding replaced by email match: {old_github_id} -> {github_id}")
-                user_data['github_id'] = github_id
-                user_data['github_username'] = github_login_name
-                user_data['github_avatar'] = github_avatar
-                user_data['github_bound_at'] = int(time.time() * 1000)
-                user_data['github_access_token'] = token.get('access_token', '')
-                user_data['lastLoginDate'] = datetime.now().strftime('%Y-%m-%d')
-                save_users()
-                login_token = issue_login_token(matched_username)
-                if not login_token:
-                    resp = make_response('<html><body><script>alert("登录失败，请重试");window.location.href="/login.html";</script></body></html>')
-                    resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-                    return resp
-                session.clear()
-                session['user'] = {'username': matched_username}
-                session['login_token'] = login_token
-                new_csrf = secrets.token_hex(32)
-                session['_csrf_token'] = new_csrf
-                session.permanent = True
-                invalidate_user_caches(matched_username)
-                resp = make_response('<html><body><script>window.location.href="/";</script></body></html>')
-                resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-                resp.set_cookie('csrf_token', new_csrf, max_age=CSRF_TOKEN_TTL, path='/', samesite='Strict', secure=request.is_secure)
-                return resp
-        session['github_pending'] = {
-            'github_id': github_id,
-            'github_username': github_login_name,
-            'github_avatar': github_avatar,
-            'github_email': github_email,
-            'access_token': token.get('access_token', '')
-        }
-        resp = make_response('<html><body><script>window.location.href="/login.html?github_bind=1";</script></body></html>')
-        resp.headers['Content-Type'] = 'text/html; charset=utf-8'
-        return resp
-    except Exception as e:
-        log.error(f"GitHub callback error: {e}")
-        return jsonify({'error': f'GitHub登录失败: {str(e)}'}), 500
-
-
-@app.route('/api/auth/github/pending', methods=['GET'])
-def github_pending_info():
-    pending = session.get('github_pending')
-    if not pending:
-        return jsonify({'has_pending': False})
-    return jsonify({
-        'has_pending': True,
-        'github_username': pending.get('github_username', ''),
-        'github_avatar': pending.get('github_avatar', ''),
-        'github_email': pending.get('github_email', '')
-    })
-
-
-@app.route('/api/auth/github/login-existing', methods=['POST'])
-@csrf_protect
-@limiter.limit('10 per minute')
-def github_login_existing():
-    pending = session.get('github_pending')
-    if not pending:
-        return jsonify({'error': '未找到GitHub授权信息，请重新授权'}), 400
-    data = request.get_json()
-    username = data.get('username', '').strip()
-    password = data.get('password', '')
-    if not username or not password:
-        return jsonify({'error': '请填写用户名和密码'}), 400
-    user_data = None
-    found_username = None
-    if username in users:
-        found_username = username
-        user_data = users[username]
-    else:
-        for u, d in users.items():
-            if (d.get('email') or '').strip().lower() == username.lower():
-                found_username = u
-                user_data = d
-                break
-    if not user_data:
-        return jsonify({'error': '用户名或密码错误'}), 400
-    if not bcrypt.check_password_hash(user_data['password'], password):
-        return jsonify({'error': '用户名或密码错误'}), 400
-    if is_login_restricted(found_username):
-        return jsonify({'error': '账号已被限制登录，请联系管理员'}), 403
-    github_id = pending.get('github_id', '')
-    for uname, udata in users.items():
-        if udata.get('github_id') == github_id and uname != found_username:
-            return jsonify({'error': '该GitHub账号已绑定到其他用户'}), 400
-    user_data['github_id'] = github_id
-    user_data['github_username'] = pending.get('github_username', '')
-    user_data['github_avatar'] = pending.get('github_avatar', '')
-    user_data['github_bound_at'] = int(time.time() * 1000)
-    user_data['github_access_token'] = pending.get('access_token', '')
-    user_data['lastLoginDate'] = datetime.now().strftime('%Y-%m-%d')
-    save_users()
-    login_token = issue_login_token(found_username)
-    if not login_token:
-        return jsonify({'error': '登录失败，请重试'}), 500
-    session.pop('github_pending', None)
-    session.clear()
-    session['user'] = {'username': found_username}
-    session['login_token'] = login_token
-    new_csrf = secrets.token_hex(32)
-    session['_csrf_token'] = new_csrf
-    session.permanent = True
-    invalidate_user_caches(found_username)
-    resp = jsonify({
-        'success': True,
-        'username': found_username,
-        'message': 'GitHub绑定成功并已登录',
-        'csrf_token': new_csrf
-    })
-    resp.set_cookie('csrf_token', new_csrf, max_age=CSRF_TOKEN_TTL, path='/', samesite='Strict', secure=request.is_secure)
-    return resp
-
-
-@app.route('/api/auth/github/register', methods=['POST'])
-@csrf_protect
-@limiter.limit('5 per minute')
-def github_register():
-    pending = session.get('github_pending')
-    if not pending:
-        return jsonify({'error': '未找到GitHub授权信息，请重新授权'}), 400
-    data = request.get_json()
-    username = data.get('username', '').strip()
-    password = data.get('password', '')
-    qq_number = data.get('qq_number', '').strip()
-    email = data.get('email', '').strip().lower()
-    verification_code = data.get('verification_code', '').strip()
-    if not username or not password:
-        return jsonify({'error': '请填写用户名和密码'}), 400
-    if not validate_username(username):
-        return jsonify({'error': '用户名必须为3-20位字符，仅支持字母、数字、下划线、中文'}), 400
-    if username in users:
-        return jsonify({'error': '用户名已被使用'}), 400
-    if not email:
-        return jsonify({'error': '请填写邮箱地址'}), 400
-    if not validate_email(email):
-        return jsonify({'error': '邮箱格式不正确'}), 400
-    for existing_user in users.values():
-        if (existing_user.get('email') or '').strip().lower() == email:
-            return jsonify({'error': '邮箱已被注册'}), 400
-    if not validate_password(password):
-        return jsonify({'error': '密码至少8位，需包含至少两种类型（大小写字母/数字/特殊字符）'}), 400
-    if qq_number and not re.match(r'^\d{5,15}$', qq_number):
-        return jsonify({'error': 'QQ号格式不正确，请输入5-15位数字'}), 400
-    if qq_number:
-        for u, d in users.items():
-            if d.get('qq_number') == qq_number:
-                return jsonify({'error': '该QQ号已被其他用户绑定'}), 400
-    if not verification_code:
-        return jsonify({'error': '请输入邮箱验证码'}), 400
-    success, message = email_service.verify_code(email, verification_code)
-    if not success:
-        return jsonify({'error': message}), 400
-    github_id = pending.get('github_id', '')
-    for uname, udata in users.items():
-        if udata.get('github_id') == github_id:
-            return jsonify({'error': '该GitHub账号已绑定到其他用户'}), 400
-    hashed_password = bcrypt.generate_password_hash(password).decode('utf-8')
-    users[username] = {
-        'username': username,
-        'email': email,
-        'password': hashed_password,
-        'qq_number': qq_number,
-        'github_id': github_id,
-        'github_username': pending.get('github_username', ''),
-        'github_avatar': pending.get('github_avatar', ''),
-        'github_bound_at': int(time.time() * 1000),
-        'github_access_token': pending.get('access_token', ''),
-        'totalPoints': 0,
-        'unlimitedPoints': 0,
-        'dailyEarnedPoints': 0,
-        'lastEarnedDate': datetime.now().strftime('%Y-%m-%d'),
-        'lastLoginDate': datetime.now().strftime('%Y-%m-%d'),
-        'createdAt': datetime.now().isoformat(),
-        'attendanceTotalDays': 0,
-        'attendanceConsecutiveDays': 0,
-        'lastAttendanceTimestamp': 0,
-        'attendanceClaimedTotalCycles': {},
-        'attendanceClaimedConsecutiveCycles': {},
-        'coupon_usage_count': 0,
-        'makeup_code_used_count': 0,
-        'gamblers_code_purchase_count': 0,
-        'last_gamblers_purchase_date': '',
-        'box_code_purchase_count': 0,
-        'last_box_purchase_date': '',
-        'email_verified': True,
-        'email_verified_at': int(time.time() * 1000),
-        'email_changed': False,
-        'email_changed_at': 0,
-        'old_email': '',
-        'login_token': '',
-        'login_token_issued_at': 0,
-        'membership': {
-            'is_member': False,
-            'activated_at': 0,
-            'expires_at': 0,
-            'lifetime': True
-        }
-    }
-    save_users()
-    login_token = issue_login_token(username)
-    if not login_token:
-        return jsonify({'error': '注册失败，请重试'}), 500
-    session.pop('github_pending', None)
-    session.clear()
-    session['user'] = {'username': username}
-    session['login_token'] = login_token
-    new_csrf = secrets.token_hex(32)
-    session['_csrf_token'] = new_csrf
-    session.permanent = True
-    resp = jsonify({
-        'success': True,
-        'username': username,
-        'message': '注册成功'
-    })
-    resp.set_cookie('csrf_token', new_csrf, max_age=CSRF_TOKEN_TTL, path='/', samesite='Strict', secure=request.is_secure)
-    return resp
-
-@app.route('/api/user/bind-github', methods=['POST'])
-@csrf_protect
-@login_required
-def bind_github():
-    if not github:
-        return jsonify({'error': 'GitHub登录未配置'}), 503
-    username = session['user']['username']
-    user_data = users.get(username)
-    if not user_data:
-        return jsonify({'error': '用户不存在'}), 400
-    if user_data.get('github_id'):
-        return jsonify({'error': '您已绑定GitHub账号，不可重复绑定'}), 400
-    data = request.get_json() or {}
-    github_id = str(data.get('github_id', '')).strip()
-    github_username = data.get('github_username', '').strip()
-    github_avatar = data.get('github_avatar', '').strip()
-    if not github_id:
-        return jsonify({'error': 'GitHub信息无效'}), 400
-    for uname, udata in users.items():
-        if udata.get('github_id') == github_id and uname != username:
-            return jsonify({'error': '该GitHub账号已绑定到其他用户'}), 400
-    user_data['github_id'] = github_id
-    user_data['github_username'] = github_username
-    user_data['github_avatar'] = github_avatar
-    user_data['github_bound_at'] = int(time.time() * 1000)
-    save_users()
-    invalidate_user_caches(username)
-    return jsonify({
-        'success': True,
-        'message': 'GitHub账号绑定成功',
-        'github_username': github_username,
-        'github_avatar': github_avatar
-    })
-
-
-@app.route('/api/user/unbind-github', methods=['POST'])
-@csrf_protect
-@login_required
-def unbind_github():
-    username = session['user']['username']
-    user_data = users.get(username)
-    if not user_data:
-        return jsonify({'error': '用户不存在'}), 400
-    if not user_data.get('github_id'):
-        return jsonify({'error': '您尚未绑定GitHub账号'}), 400
-    if not has_pay_password(username):
-        return jsonify({'error': '解绑GitHub前请先设置支付密码，以确保账号安全'}), 400
-    access_token = user_data.get('github_access_token', '')
-    revoke_success = False
-    revoke_message = ''
-    if access_token and GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET:
-        try:
-            auth_str = f"{GITHUB_CLIENT_ID}:{GITHUB_CLIENT_SECRET}"
-            auth_b64 = base64.b64encode(auth_str.encode()).decode()
-            revoke_resp = requests.delete(
-                f'https://api.github.com/applications/{GITHUB_CLIENT_ID}/token',
-                headers={
-                    'Authorization': f'Basic {auth_b64}',
-                    'Accept': 'application/vnd.github+json',
-                    'X-GitHub-Api-Version': '2022-11-28'
-                },
-                json={'access_token': access_token},
-                timeout=10
-            )
-            if revoke_resp.status_code == 204:
-                revoke_success = True
-                revoke_message = '已同步撤销GitHub授权'
-            else:
-                revoke_message = f'GitHub撤销返回 {revoke_resp.status_code}'
-                log.warning(f"GitHub token revoke failed: {revoke_resp.status_code} {revoke_resp.text[:200]}")
-        except Exception as e:
-            revoke_message = f'撤销异常: {str(e)}'
-            log.error(f"GitHub token revoke error: {e}")
-    else:
-        revoke_message = '未保存access_token，无法主动撤销'
-    user_data['github_id'] = ''
-    user_data['github_username'] = ''
-    user_data['github_avatar'] = ''
-    user_data['github_bound_at'] = 0
-    user_data['github_access_token'] = ''
-    save_users()
-    invalidate_user_caches(username)
-    return jsonify({
-        'success': True,
-        'message': 'GitHub账号已解绑',
-        'revoke_success': revoke_success,
-        'revoke_message': revoke_message,
-        'github_revoke_url': 'https://github.com/settings/applications'
-    })
-
-
-@app.route('/api/user/github-info', methods=['GET'])
-@login_required
-def get_github_info():
-    username = session['user']['username']
-    user_data = users.get(username, {})
-    return jsonify({
-        'bound': bool(user_data.get('github_id')),
-        'github_username': user_data.get('github_username', ''),
-        'github_avatar': user_data.get('github_avatar', ''),
-        'github_bound_at': user_data.get('github_bound_at', 0)
-    })
-
-
-@app.route('/api/auth/github/complete-bind', methods=['POST'])
-@csrf_protect
-@login_required
-def complete_github_bind():
-    pending = session.get('github_pending')
-    if not pending:
-        return jsonify({'error': '未找到GitHub授权信息，请重新授权'}), 400
-    username = session['user']['username']
-    user_data = users.get(username)
-    if not user_data:
-        return jsonify({'error': '用户不存在'}), 400
-    if user_data.get('github_id'):
-        session.pop('github_pending', None)
-        return jsonify({'error': '您已绑定GitHub账号'}), 400
-    github_id = pending.get('github_id', '')
-    for uname, udata in users.items():
-        if udata.get('github_id') == github_id and uname != username:
-            session.pop('github_pending', None)
-            return jsonify({'error': '该GitHub账号已绑定到其他用户'}), 400
-    user_data['github_id'] = github_id
-    user_data['github_username'] = pending.get('github_username', '')
-    user_data['github_avatar'] = pending.get('github_avatar', '')
-    user_data['github_bound_at'] = int(time.time() * 1000)
-    user_data['github_access_token'] = pending.get('access_token', '')
-    save_users()
-    session.pop('github_pending', None)
-    invalidate_user_caches(username)
-    return jsonify({
-        'success': True,
-        'message': 'GitHub账号绑定成功',
-        'github_username': pending.get('github_username', '')
-    })
 
 @app.route('/api/user/restrictions', methods=['GET'])
 @login_required
@@ -10942,8 +10553,23 @@ def attendance():
     user_data['totalPoints'] = round(user_data['totalPoints'] + points_earned, 2)
     user_data['attendanceConsecutiveDays'] = new_consecutive
     user_data['attendanceTotalDays'] = new_total
+    attendance_history = user_data.get('attendanceHistory', [])
+    if not isinstance(attendance_history, list):
+        attendance_history = []
+    attendance_history = [value for value in attendance_history if isinstance(value, str) and value]
+    if not attendance_history and total_days > 0 and last_date:
+        try:
+            last_dt = datetime.strptime(last_date, '%Y-%m-%d').date()
+            for offset in range(total_days):
+                attendance_history.append((last_dt - timedelta(days=offset)).strftime('%Y-%m-%d'))
+        except Exception:
+            attendance_history = []
+    if today not in attendance_history:
+        attendance_history.append(today)
+    attendance_history = sorted(set(attendance_history))[-1000:]
+    user_data['attendanceHistory'] = attendance_history
     if not user_data.get('firstAttendanceDate'):
-        user_data['firstAttendanceDate'] = today
+        user_data['firstAttendanceDate'] = min(attendance_history) if attendance_history else today
     user_data['lastAttendanceDate'] = today
     user_data['lastAttendanceTimestamp'] = now_ts
     added_points = add_random_system_points(username)
@@ -11043,15 +10669,46 @@ def attendance_calendar():
     first_attendance = user_data.get('firstAttendanceDate', '')
     first_weekday = (py_calendar.monthrange(year, month)[0] + 1) % 7
     days_in_month = py_calendar.monthrange(year, month)[1]
-    signed_date_map = {}
-    if last_attendance and total_days > 0:
+    history_dates = []
+    raw_history = user_data.get('attendanceHistory', [])
+    if isinstance(raw_history, list):
+        for value in raw_history:
+            if not isinstance(value, str) or not value:
+                continue
+            try:
+                history_dates.append(datetime.strptime(value, '%Y-%m-%d').date())
+            except Exception:
+                continue
+    history_dates = sorted(set(history_dates))
+    if total_days <= 0:
+        history_dates = []
+    elif len(history_dates) > total_days:
+        history_dates = history_dates[-total_days:]
+    elif len(history_dates) < total_days:
+        history_dates = []
+    if not history_dates and total_days > 0 and last_attendance:
         try:
             last_dt = datetime.strptime(last_attendance, '%Y-%m-%d').date()
             for offset in range(total_days):
-                d = last_dt - timedelta(days=offset)
-                signed_date_map[d.strftime('%Y-%m-%d')] = True
+                history_dates.append(last_dt - timedelta(days=offset))
+            history_dates = sorted(set(history_dates))
         except Exception:
-            pass
+            history_dates = []
+    signed_date_map = {d.strftime('%Y-%m-%d'): True for d in history_dates}
+    signed_order_map = {d.strftime('%Y-%m-%d'): index for index, d in enumerate(history_dates)}
+    streak_map = {}
+    streak_run = 0
+    previous_date = None
+    for history_date in history_dates:
+        if previous_date is not None and (history_date - previous_date).days == 1:
+            streak_run += 1
+        else:
+            streak_run = 1
+        streak_map[history_date.strftime('%Y-%m-%d')] = streak_run
+        previous_date = history_date
+    effective_first = first_attendance
+    if not effective_first and history_dates:
+        effective_first = history_dates[0].strftime('%Y-%m-%d')
     days_data = []
     for d in range(1, days_in_month + 1):
         date_obj = datetime(year, month, d).date()
@@ -11059,14 +10716,13 @@ def attendance_calendar():
         is_today = (date_str == today_str)
         is_weekend = date_obj.weekday() in (5, 6)
         is_signed = signed_date_map.get(date_str, False)
+        is_past = date_str < today_str
+        is_future = date_str > today_str
+        is_missed = bool(is_past and not is_signed and effective_first and date_str >= effective_first)
         day_index = -1
         if is_signed:
-            try:
-                signed_dates_sorted = sorted(signed_date_map.keys())
-                day_index = signed_dates_sorted.index(date_str)
-            except ValueError:
-                day_index = -1
-        elif date_str > today_str:
+            day_index = signed_order_map.get(date_str, -1)
+        elif is_future:
             future_offset = (date_obj - today.date()).days
             day_index = total_days + future_offset - 1
         days_data.append({
@@ -11075,6 +10731,10 @@ def attendance_calendar():
             'is_signed': is_signed,
             'is_today': is_today,
             'is_weekend': is_weekend,
+            'is_past': is_past,
+            'is_future': is_future,
+            'is_missed': is_missed,
+            'streak': streak_map.get(date_str, 0),
             'day_index': day_index
         })
     return jsonify({
@@ -11134,41 +10794,16 @@ def verify_identity():
         used_data[id_number] = True
         save_id_cards_used(used_data)
         log.info(f"Manual verification marked ID card {id_number} as used for user {username}")
-    coupon_types = ['full_reduction', 'unconditional', 'product_specific']
-    for _ in range(2):
-        coupon_type = random.choice(coupon_types)
-        if coupon_type == 'full_reduction':
-            discount = round(random.uniform(0.5, 10), 1)
-            if discount < 0.5:
-                discount = 0.5
-            threshold = min(max(round(discount * random.uniform(2, 4), 1), discount + 0.5), 12)
-            desc = f'满{threshold}减{discount}'
-            grant_coupon_to_user(username, coupon_type, discount, threshold, random.randint(24, 168), '', desc)
-        elif coupon_type == 'unconditional':
-            discount = round(random.uniform(0.3, 7), 1)
-            if discount < 0.3:
-                discount = 0.3
-            desc = f'无门槛减{discount}'
-            grant_coupon_to_user(username, coupon_type, discount, 0, random.randint(24, 168), '', desc)
-        elif coupon_type == 'product_specific':
-            product_ids = ['point_code', 'premium_point_code', 'special_point_code', 'makeup_code', 'gamblers_code']
-            product_id = random.choice(product_ids)
-            price_map = {'point_code': 1.2, 'premium_point_code': 3.5, 'special_point_code': 20, 'makeup_code': 200, 'gamblers_code': 100}
-            base_price = price_map.get(product_id, 0)
-            max_discount = base_price * 0.8
-            discount = round(random.uniform(0.3, max_discount), 1)
-            if discount < 0.3:
-                discount = 0.3
-            if discount > max_discount:
-                discount = max_discount
-            product_label = get_product_type_label(product_id)
-            desc = f'指定{product_label}减{discount}'
-            grant_coupon_to_user(username, coupon_type, discount, 0, random.randint(24, 168), product_id, desc)
+    scratch_reward_code = grant_scratch_code(username, 'identity_reward')
+    add_points_without_limit(username, IDENTITY_REWARD_POINTS)
     invalidate_user_caches(username)
+    log.info(f"身份认证奖励已发放: {username} {IDENTITY_REWARD_POINTS}积分 刮刮乐卡密 {scratch_reward_code}")
     response_time = int((time.time() - start_time) * 1000)
     return jsonify({
         'success': True,
-        'message': '身份认证成功！获得2张随机优惠券奖励（已发送至邮箱）',
+        'message': f'身份认证成功！获得 {IDENTITY_REWARD_POINTS} 积分 + 1 张刮刮乐卡密（{scratch_reward_code}），该卡密不占用当日购买次数',
+        'reward_points': IDENTITY_REWARD_POINTS,
+        'scratch_code': scratch_reward_code,
         'responseTime': response_time
     })
 
@@ -11177,7 +10812,7 @@ def calculate_age(id_number):
         return None
     try:
         birth_year = int(id_number[6:10])
-        birth_month = int(id_number[10:12]) - 1
+        birth_month = int(id_number[10:12])
         birth_day = int(id_number[12:14])
         birth_date = datetime(birth_year, birth_month, birth_day)
         today = datetime.now()
@@ -12316,10 +11951,6 @@ def account_migration_confirm():
         migrated_user['old_email'] = ''
         migrated_user['login_token'] = ''
         migrated_user['login_token_issued_at'] = 0
-        if migrated_user.get('github_id'):
-            for other_name, other_data in users.items():
-                if other_name != old_username and other_data.get('github_id') == migrated_user['github_id']:
-                    return jsonify({'error': 'GitHub绑定信息冲突，请联系客服处理'}), 409
         snap = None
         try:
             snap = _snapshot_migration_stores(old_username, new_username)
@@ -12572,24 +12203,36 @@ def search_order():
                     refund_amount = card_price
                     reason = '未知类型，全额退款'
                 virtual_order_id = f'GATEWAY_{keyword.replace("-", "")}'
+                refund_points = round(refund_amount, 2)
+                risk_passed, risk_msg, risk_score, risk_details = perform_refund_risk_check(username, refund_points)
+                if refund_points <= 0:
+                    risk_passed = False
+                    risk_msg = '该卡密当前无可退金额'
                 return jsonify({
                     'type': 'gateway',
                     'exists': True,
-                    'can_refund': True,
+                    'can_refund': risk_passed,
                     'card_key': keyword,
                     'card_type': card_type,
                     'card_price': card_price,
                     'created_at': created_at,
                     'expire_at': card_expire,
                     'status': '有效',
-                    'refund_amount': round(refund_amount, 2),
+                    'refund_amount': refund_points,
+                    'refund_points': refund_points,
                     'refund_reason': reason,
+                    'reason': risk_msg if not risk_passed and risk_msg else reason,
                     'username': username,
                     'order_id': virtual_order_id,
                     'is_virtual_order': True,
                     'has_original_order': original_order_id is not None,
                     'original_order_id': original_order_id,
-                    'is_refunded': False
+                    'is_refunded': False,
+                    'risk_score': risk_score,
+                    'risk_details': risk_details,
+                    'risk_check_passed': risk_passed,
+                    'risk_message': risk_msg or ('风控审查通过' if risk_passed else '风控审查未通过'),
+                    'need_email_verify': refund_points >= REFUND_EMAIL_THRESHOLD
                 }), 200
         return jsonify({'type': 'gateway', 'exists': False, 'message': '通行卡密不存在或已被使用'}), 200
     found_orders = []
@@ -12673,43 +12316,18 @@ def quick_verify_identity():
     used_data = load_id_cards_used()
     used_data[key] = True
     save_id_cards_used(used_data)
-    coupon_types = ['full_reduction', 'unconditional', 'product_specific']
-    for _ in range(2):
-        coupon_type = random.choice(coupon_types)
-        if coupon_type == 'full_reduction':
-            discount = round(random.uniform(0.5, 10), 1)
-            if discount < 0.5:
-                discount = 0.5
-            threshold = min(max(round(discount * random.uniform(2, 4), 1), discount + 0.5), 12)
-            desc = f'满{threshold}减{discount}'
-            grant_coupon_to_user(username, coupon_type, discount, threshold, random.randint(24, 168), '', desc)
-        elif coupon_type == 'unconditional':
-            discount = round(random.uniform(0.3, 7), 1)
-            if discount < 0.3:
-                discount = 0.3
-            desc = f'无门槛减{discount}'
-            grant_coupon_to_user(username, coupon_type, discount, 0, random.randint(24, 168), '', desc)
-        elif coupon_type == 'product_specific':
-            product_ids = ['point_code', 'premium_point_code', 'special_point_code', 'makeup_code', 'gamblers_code']
-            product_id = random.choice(product_ids)
-            price_map = {'point_code': 1.2, 'premium_point_code': 3.5, 'special_point_code': 20, 'makeup_code': 200, 'gamblers_code': 100}
-            base_price = price_map.get(product_id, 0)
-            max_discount = base_price * 0.8
-            discount = round(random.uniform(0.3, max_discount), 1)
-            if discount < 0.3:
-                discount = 0.3
-            if discount > max_discount:
-                discount = max_discount
-            product_label = get_product_type_label(product_id)
-            desc = f'指定{product_label}减{discount}'
-            grant_coupon_to_user(username, coupon_type, discount, 0, random.randint(24, 168), product_id, desc)
+    scratch_reward_code = grant_scratch_code(username, 'identity_quick_reward')
+    add_points_without_limit(username, IDENTITY_REWARD_POINTS)
     stats = get_id_cards_stats()
     invalidate_user_caches(username)
+    log.info(f"快速认证奖励已发放: {username} {IDENTITY_REWARD_POINTS}积分 刮刮乐卡密 {scratch_reward_code}")
     return jsonify({
         'success': True,
-        'message': f'快速认证成功！使用 {real_name} 完成认证，获得2张随机优惠券',
+        'message': f'快速认证成功！使用 {real_name} 完成认证，获得 {IDENTITY_REWARD_POINTS} 积分 + 1 张刮刮乐卡密（{scratch_reward_code}），该卡密不占用当日购买次数',
         'real_name': real_name,
         'id_number_masked': id_masked,
+        'reward_points': IDENTITY_REWARD_POINTS,
+        'scratch_code': scratch_reward_code,
         'stats': stats,
         'all_used': stats['available'] == 0
     })

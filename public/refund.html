@@ -193,8 +193,8 @@
             <div class="title">退款规则简述</div>
             <div class="rule-item"><i class="fas fa-check-circle" style="color:#34d399;"></i> 退款金额存入 <b>理财账户</b>，可随时提取</div>
             <div class="rule-item"><i class="fas fa-check-circle" style="color:#34d399;"></i> 卡密全部未使用 → <b>100%</b> 退款</div>
-            <div class="rule-item"><i class="fas fa-check-circle" style="color:#34d399;"></i> 卡密全部已使用 → <b>20%</b> 退款</div>
-            <div class="rule-item"><i class="fas fa-check-circle" style="color:#34d399;"></i> 卡密部分已使用 → 未使用部分 <b>100%</b> + 已使用部分 <b>20%</b></div>
+            <div class="rule-item"><i class="fas fa-check-circle" style="color:#34d399;"></i> 卡密全部已使用 → <b>5%</b> 退款</div>
+            <div class="rule-item"><i class="fas fa-check-circle" style="color:#34d399;"></i> 卡密部分已使用 → 未使用部分 <b>100%</b> + 已使用部分 <b>5%</b></div>
             <div class="rule-item"><i class="fas fa-check-circle" style="color:#34d399;"></i> 通行卡密：小时卡100% / 天卡和周卡按剩余时间 / 永久卡60%</div>
             <div class="rule-item"><i class="fas fa-exclamation-triangle" style="color:#f87171;"></i> 转账订单、代付订单、已过期通行卡密 <b>不可退款</b></div>
             <div class="rule-item"><i class="fas fa-exclamation-triangle" style="color:#f87171;"></i> 已退款的订单 <b>不可再次退款</b></div>
@@ -681,6 +681,11 @@
             var gatewayHtml = '<div class="gateway-card-info">' + orderInfoHtml + '<div class="info-row"><span class="label">卡密</span><span class="value highlight">' + data.card_key + '</span></div><div class="info-row"><span class="label">卡密类型</span><span class="value">' + getCardTypeLabel(data.card_type) + '</span></div><div class="info-row"><span class="label">购买价格</span><span class="value">' + (data.card_price || 0).toFixed(2) + ' 积分</span></div><div class="info-row"><span class="label">创建时间</span><span class="value">' + formatTime(data.created_at) + '</span></div><div class="info-row"><span class="label">过期时间</span><span class="value">' + (data.expire_at ? formatTime(data.expire_at) : '永久有效') + '</span></div></div>';
             gatewayContainer.innerHTML = gatewayHtml;
 
+            if (!data.is_refunded && data.risk_score !== undefined) {
+                showRiskResult(data.risk_score, data.risk_details || []);
+                updateRiskBadge(data.risk_check_passed !== false, data.risk_message || (data.risk_check_passed !== false ? '风控审查通过' : '风控审查未通过'));
+            }
+
             if (data.can_refund && !data.is_refunded) {
                 document.getElementById('refundBtn').style.display = 'block';
                 document.getElementById('refundBtn').disabled = false;
@@ -689,10 +694,11 @@
                 document.getElementById('previewAmount').textContent = (data.refund_points || data.refund_amount || 0).toFixed(2) + ' 积分';
                 document.getElementById('previewReason').textContent = data.refund_reason || data.reason;
                 document.getElementById('previewDetailRow').style.display = 'none';
+                document.getElementById('orderLockedRow').style.display = 'none';
             } else {
                 document.getElementById('refundBtn').style.display = 'none';
                 document.getElementById('orderLockedRow').style.display = 'flex';
-                document.getElementById('odLockedReason').textContent = data.reason || (data.is_refunded ? '该卡密对应的订单已退款' : '不可退款');
+                document.getElementById('odLockedReason').textContent = data.is_refunded ? '该卡密对应的订单已退款' : (data.reason || data.risk_message || '不可退款');
             }
         }
 
