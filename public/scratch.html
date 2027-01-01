@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>幸运刮刮乐</title>
+<style>
+    :root {
+        --paper: #fbf3df;
+        --paper-deep: #f3e6c8;
+        --ink: #3b2f22;
+        --gold: #c8952f;
+        --gold-light: #f0c75e;
+        --red: #b3261e;
+        --green: #1c7c4a;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; }
+    body {
+        min-height: 100vh;
+        font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+        color: var(--ink);
+        background:
+            radial-gradient(circle at 12% 8%, rgba(240, 199, 94, 0.35), transparent 42%),
+            radial-gradient(circle at 88% 4%, rgba(179, 38, 30, 0.28), transparent 40%),
+            radial-gradient(circle at 50% 110%, rgba(28, 124, 74, 0.25), transparent 55%),
+            linear-gradient(160deg, #1d2a3a 0%, #12202e 45%, #0b1620 100%);
+        background-attachment: fixed;
+    }
+    .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 12px clamp(12px, 3vw, 28px);
+        background: rgba(10, 18, 26, 0.78);
+        backdrop-filter: blur(10px);
+        border-bottom: 1px solid rgba(240, 199, 94, 0.25);
+        color: #f6ecd6;
+    }
+    .topbar .back {
+        color: #f6ecd6;
+        text-decoration: none;
+        font-size: 14px;
+        padding: 7px 13px;
+        border: 1px solid rgba(246, 236, 214, 0.35);
+        border-radius: 999px;
+        transition: all 0.2s;
+        white-space: nowrap;
+    }
+    .topbar .back:hover { background: rgba(246, 236, 214, 0.14); }
+    .verify-trigger {
+        padding: 7px 13px;
+        border-radius: 999px;
+        border: 1px solid rgba(246, 236, 214, 0.35);
+        background: transparent;
+        color: #f6ecd6;
+        font-family: inherit;
+        font-size: 13px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.2s;
+    }
+    .verify-trigger:hover { background: rgba(246, 236, 214, 0.14); }
+    .brand {
+        font-size: clamp(16px, 2.4vw, 21px);
+        font-weight: 800;
+        letter-spacing: 1px;
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        color: var(--gold-light);
+    }
+    .brand small {
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 2px;
+        color: rgba(246, 236, 214, 0.55);
+    }
+    .wallet {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 13px;
+        color: #f6ecd6;
+    }
+    .wallet .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: rgba(240, 199, 94, 0.14);
+        border: 1px solid rgba(240, 199, 94, 0.32);
+        white-space: nowrap;
+    }
+    .wallet .chip b { color: var(--gold-light); font-size: 13px; }
+    main {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: clamp(18px, 3.4vw, 38px) clamp(12px, 3vw, 24px) 70px;
+    }
+    .entry-panel {
+        position: relative;
+        max-width: 560px;
+        margin: 4vh auto 0;
+        padding: clamp(22px, 4vw, 38px);
+        border-radius: 22px;
+        background:
+            radial-gradient(circle at 20% 0%, rgba(240, 199, 94, 0.32), transparent 45%),
+            linear-gradient(150deg, #243547 0%, #16232f 100%);
+        border: 1px solid rgba(240, 199, 94, 0.35);
+        box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45);
+        color: #f6ecd6;
+        text-align: center;
+    }
+    .entry-panel .stub {
+        width: 128px;
+        height: 128px;
+        margin: 0 auto 18px;
+        border-radius: 18px;
+        display: grid;
+        place-items: center;
+        font-size: 58px;
+        background: linear-gradient(140deg, var(--gold-light), var(--gold) 55%, #8a6214);
+        box-shadow: 0 16px 34px rgba(200, 149, 47, 0.35), inset 0 0 0 3px rgba(255, 255, 255, 0.35);
+        transform: rotate(-4deg);
+    }
+    .entry-panel h1 {
+        margin: 0 0 6px;
+        font-size: clamp(22px, 4vw, 28px);
+        letter-spacing: 1px;
+        color: var(--gold-light);
+    }
+    .entry-panel .sub {
+        margin: 0 0 24px;
+        font-size: 13px;
+        line-height: 1.7;
+        color: rgba(246, 236, 214, 0.7);
+    }
+    .code-field {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+    .code-field input {
+        flex: 1 1 200px;
+        min-width: 0;
+        padding: 15px 16px;
+        border-radius: 14px;
+        border: 1px solid rgba(246, 236, 214, 0.28);
+        background: rgba(5, 11, 17, 0.55);
+        color: #fff;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        outline: none;
+        text-transform: uppercase;
+        transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .code-field input::placeholder { color: rgba(246, 236, 214, 0.32); letter-spacing: 1px; font-weight: 500; }
+    .code-field input:focus { border-color: var(--gold-light); box-shadow: 0 0 0 3px rgba(240, 199, 94, 0.16); }
+    .code-field button {
+        flex: 0 0 auto;
+        padding: 15px 26px;
+        border: none;
+        border-radius: 14px;
+        background: linear-gradient(140deg, #f6d27e, var(--gold) 60%, #a5761b);
+        color: #2a1e0c;
+        font-size: 15px;
+        font-weight: 800;
+        letter-spacing: 1px;
+        cursor: pointer;
+        box-shadow: 0 10px 24px rgba(200, 149, 47, 0.3);
+        transition: transform 0.15s, filter 0.2s;
+    }
+    .code-field button:hover { filter: brightness(1.06); }
+    .code-field button:active { transform: translateY(1px) scale(0.99); }
+    .code-field button:disabled { opacity: 0.6; cursor: wait; }
+    .entry-error {
+        min-height: 22px;
+        margin-top: 12px;
+        font-size: 13px;
+        color: #ff9d90;
+        font-weight: 600;
+    }
+    .steps {
+        margin: 26px 0 0;
+        padding: 18px 16px;
+        border-radius: 14px;
+        background: rgba(0, 0, 0, 0.22);
+        border: 1px dashed rgba(246, 236, 214, 0.18);
+        text-align: left;
+        font-size: 12.5px;
+        color: rgba(246, 236, 214, 0.72);
+        line-height: 2;
+    }
+    .steps b { color: var(--gold-light); }
+    .odds-block {
+        margin: 16px 0 0;
+        text-align: left;
+    }
+    .odds-toggle {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 12px 15px;
+        border-radius: 13px;
+        border: 1px solid rgba(240, 199, 94, 0.32);
+        background: rgba(240, 199, 94, 0.10);
+        color: var(--gold-light);
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background 0.2s, border-color 0.2s;
+    }
+    .odds-toggle:hover { background: rgba(240, 199, 94, 0.18); }
+    .odds-toggle .arrow {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: rgba(246, 236, 214, 0.65);
+        white-space: nowrap;
+    }
+    .odds-panel {
+        margin-top: 10px;
+        padding: 14px 14px 12px;
+        border-radius: 13px;
+        background: rgba(0, 0, 0, 0.26);
+        border: 1px dashed rgba(246, 236, 214, 0.18);
+        animation: rise 0.25s ease both;
+    }
+    .odds-panel[hidden] { display: none; }
+    .odds-summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+    .odds-summary div {
+        flex: 1 1 110px;
+        padding: 9px 10px;
+        border-radius: 10px;
+        background: rgba(240, 199, 94, 0.08);
+        border: 1px solid rgba(240, 199, 94, 0.16);
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+    }
+    .odds-summary span { font-size: 11px; color: rgba(246, 236, 214, 0.55); }
+    .odds-summary b {
+        font-size: 15px;
+        color: var(--gold-light);
+        font-variant-numeric: tabular-nums;
+    }
+    .odds-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12.5px;
+    }
+    .odds-table th,
+    .odds-table td {
+        padding: 8px 6px;
+        border-bottom: 1px solid rgba(246, 236, 214, 0.10);
+        text-align: left;
+    }
+    .odds-table th {
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+        color: rgba(246, 236, 214, 0.55);
+    }
+    .odds-table th:last-child,
+    .odds-table td:last-child { text-align: right; }
+    .odds-table td:first-child { color: #f6ecd6; }
+    .odds-table td:last-child {
+        color: var(--gold-light);
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+    .odds-table tr.lose td { color: rgba(246, 236, 214, 0.55); }
+    .odds-table tr.lose td:last-child { color: rgba(246, 236, 214, 0.68); }
+    .odds-table tbody tr:last-child td { border-bottom: none; }
+    .odds-loading {
+        text-align: center !important;
+        color: rgba(246, 236, 214, 0.55) !important;
+        font-weight: 500 !important;
+        padding: 18px 6px !important;
+    }
+    .odds-note {
+        margin: 10px 0 0;
+        font-size: 11.5px;
+        line-height: 1.8;
+        color: rgba(246, 236, 214, 0.55);
+    }
+    .game-panel { display: none; }
+    .game-panel.show { display: block; animation: rise 0.5s ease both; }
+    @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+    .ticket-shell {
+        position: relative;
+        margin: 0 auto;
+        max-width: 620px;
+        filter: drop-shadow(0 28px 45px rgba(0, 0, 0, 0.5));
+    }
+    .ticket {
+        position: relative;
+        padding: clamp(18px, 3.4vw, 30px) clamp(16px, 4vw, 34px) clamp(18px, 3vw, 26px);
+        border-radius: 16px;
+        color: var(--ink);
+        background:
+            repeating-linear-gradient(0deg, rgba(120, 90, 40, 0.035) 0 1px, transparent 1px 4px),
+            repeating-linear-gradient(90deg, rgba(120, 90, 40, 0.03) 0 1px, transparent 1px 5px),
+            radial-gradient(circle at 18% 12%, #fffaf0, transparent 55%),
+            linear-gradient(150deg, var(--paper) 0%, var(--paper-deep) 100%);
+        box-shadow: inset 0 0 0 1px rgba(120, 90, 40, 0.22), inset 0 0 42px rgba(150, 110, 50, 0.14);
+    }
+    .ticket::before, .ticket::after {
+        content: "";
+        position: absolute;
+        top: 18px;
+        bottom: 18px;
+        width: 14px;
+        background:
+            radial-gradient(circle at 0 50%, transparent 7px, rgba(8, 16, 24, 0.95) 7.5px) 0 0 / 14px 26px repeat-y;
+        pointer-events: none;
+        opacity: 0.9;
+    }
+    .ticket::before { left: -7px; }
+    .ticket::after { right: -7px; transform: scaleX(-1); }
+    .ticket-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 12px;
+        border-bottom: 2px solid rgba(179, 38, 30, 0.55);
+    }
+    .ticket-brand {
+        font-size: clamp(17px, 3vw, 22px);
+        font-weight: 900;
+        letter-spacing: 3px;
+        color: var(--red);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .ticket-brand span { font-size: 10px; letter-spacing: 1.5px; color: rgba(59, 47, 34, 0.55); font-weight: 700; }
+    .ticket-meta { text-align: right; font-size: 11px; line-height: 1.7; color: rgba(59, 47, 34, 0.68); }
+    .ticket-meta b { color: var(--red); }
+    .winning-zone {
+        margin: 14px 0 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(12px, 3vw, 26px);
+        padding: 12px;
+        border-radius: 12px;
+        background: linear-gradient(180deg, rgba(200, 149, 47, 0.16), rgba(200, 149, 47, 0.05));
+        border: 1px solid rgba(200, 149, 47, 0.4);
+    }
+    .winning-label { font-size: 12px; font-weight: 800; letter-spacing: 2px; color: var(--red); text-align: center; line-height: 1.5; }
+    .winning-label small { display: block; font-size: 9px; letter-spacing: 1px; color: rgba(59, 47, 34, 0.5); font-weight: 700; }
+    .winning-number {
+        font-family: "Courier New", monospace;
+        font-size: clamp(34px, 8vw, 48px);
+        font-weight: 900;
+        letter-spacing: 6px;
+        color: var(--red);
+        padding: 2px 16px;
+        border-radius: 8px;
+        background: #fffdf6;
+        box-shadow: inset 0 0 0 2px rgba(179, 38, 30, 0.35);
+        min-width: 150px;
+        text-align: center;
+        line-height: 1.15;
+    }
+    .rule-line {
+        font-size: 11.5px;
+        line-height: 1.65;
+        text-align: center;
+        color: rgba(59, 47, 34, 0.72);
+        margin: 0 0 14px;
+        padding: 0 6px;
+    }
+    .rule-line b { color: var(--red); }
+    .grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: clamp(7px, 1.4vw, 12px);
+        touch-action: none;
+    }
+    .cell {
+        position: relative;
+        border-radius: 9px;
+        overflow: hidden;
+        background: #fffdf4;
+        border: 1px solid rgba(120, 90, 40, 0.24);
+        box-shadow: 0 2px 5px rgba(80, 55, 20, 0.12);
+        aspect-ratio: 0.92;
+        display: flex;
+        flex-direction: column;
+        user-select: none;
+    }
+    .cell-prize {
+        flex: 0 0 38%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        background: linear-gradient(180deg, #fff8e6, #f7e9c8);
+        border-bottom: 1px dashed rgba(179, 38, 30, 0.28);
+        color: #a01f16;
+        line-height: 1;
+    }
+    .cell-prize b { font-size: clamp(13px, 2.9vw, 18px); font-weight: 900; letter-spacing: -0.3px; }
+    .cell-prize i { font-style: normal; font-size: 8px; font-weight: 700; color: rgba(59, 47, 34, 0.6); }
+    .cell-secret {
+        position: relative;
+        flex: 1 1 auto;
+        display: grid;
+        place-items: center;
+        background:
+            repeating-linear-gradient(45deg, rgba(120, 90, 40, 0.04) 0 4px, transparent 4px 8px),
+            #fffdf4;
+    }
+    .cell-number {
+        font-family: "Courier New", monospace;
+        font-size: clamp(19px, 4.6vw, 27px);
+        font-weight: 900;
+        letter-spacing: 1px;
+        color: #2c241a;
+        opacity: 0;
+        transform: scale(0.7);
+        transition: opacity 0.25s ease 0.1s, transform 0.25s ease 0.1s;
+    }
+    .cell.revealed .cell-number { opacity: 1; transform: none; }
+    .cell canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        cursor: grab;
+        touch-action: none;
+        transition: opacity 0.4s ease;
+    }
+    .cell canvas.cleared { opacity: 0; pointer-events: none; }
+    .cell.win {
+        border-color: var(--green);
+        box-shadow: 0 0 0 2px rgba(28, 124, 74, 0.55), 0 0 22px rgba(28, 124, 74, 0.42);
+        animation: pop 0.45s ease;
+    }
+    .cell.win .cell-prize { background: linear-gradient(180deg, #dcf5e7, #bfeacf); color: #0f5c34; }
+    .cell.win .cell-number { color: var(--green); }
+    .cell.win::after {
+        content: "中奖";
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        z-index: 5;
+        font-size: 8px;
+        font-weight: 900;
+        letter-spacing: 0.5px;
+        color: #fff;
+        background: linear-gradient(140deg, #2fa86a, #147a44);
+        padding: 2px 5px;
+        border-radius: 4px;
+        box-shadow: 0 2px 6px rgba(20, 122, 68, 0.4);
+    }
+    @keyframes pop { 0% { transform: scale(0.96); } 55% { transform: scale(1.035); } 100% { transform: none; } }
+    .ticket-foot {
+        margin-top: 16px;
+        padding-top: 12px;
+        border-top: 2px dashed rgba(120, 90, 40, 0.3);
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+    }
+    .ticket-foot .fine {
+        font-size: 9.5px;
+        line-height: 1.8;
+        color: rgba(59, 47, 34, 0.6);
+        max-width: 320px;
+    }
+    .ticket-foot .fine b { color: var(--red); }
+    .barcode-zone { text-align: center; margin-left: auto; }
+    .barcode {
+        width: 176px;
+        height: 34px;
+        opacity: 0.82;
+    }
+    .barcode svg { display: block; width: 100%; height: 100%; }
+    .serial {
+        margin-top: 3px;
+        font-family: "Courier New", monospace;
+        font-size: 9px;
+        letter-spacing: 1.2px;
+        color: rgba(59, 47, 34, 0.7);
+    }
+    .progress-bar {
+        max-width: 620px;
+        margin: 18px auto 0;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 18px;
+        border-radius: 999px;
+        background: rgba(10, 18, 26, 0.7);
+        border: 1px solid rgba(240, 199, 94, 0.28);
+        color: #f6ecd6;
+        font-size: 13px;
+        font-weight: 600;
+    }
+    .progress-track { flex: 1; height: 8px; border-radius: 999px; background: rgba(246, 236, 214, 0.18); overflow: hidden; }
+    .progress-fill { height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #f6d27e, #d9a63a); transition: width 0.35s ease; }
+    .progress-bar b { color: var(--gold-light); font-variant-numeric: tabular-nums; }
+    .actions-row {
+        max-width: 620px;
+        margin: 16px auto 0;
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+    }
+    .actions-row a, .actions-row button {
+        padding: 10px 20px;
+        border-radius: 999px;
+        border: 1px solid rgba(246, 236, 214, 0.3);
+        background: rgba(246, 236, 214, 0.08);
+        color: #f6ecd6;
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        font-family: inherit;
+        transition: background 0.2s;
+    }
+    .actions-row a:hover, .actions-row button:hover { background: rgba(246, 236, 214, 0.17); }
+    .verify-card {
+        width: min(400px, 100%);
+        padding: 26px 24px 22px;
+        border-radius: 22px;
+        color: #f6ecd6;
+        background: linear-gradient(160deg, #23364a, #101d28);
+        border: 1px solid rgba(240, 199, 94, 0.4);
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+        animation: rise 0.42s ease both;
+    }
+    .verify-card h3 { margin: 0 0 6px; font-size: 19px; letter-spacing: 1px; color: var(--gold-light); }
+    .verify-card p { margin: 0 0 16px; font-size: 12.5px; line-height: 1.7; color: rgba(246, 236, 214, 0.72); }
+    .verify-input {
+        width: 100%;
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: 1px solid rgba(246, 236, 214, 0.3);
+        background: rgba(4, 9, 14, 0.45);
+        color: #ffe9a8;
+        font-family: "Courier New", monospace;
+        font-size: 17px;
+        letter-spacing: 2px;
+        text-align: center;
+        outline: none;
+    }
+    .verify-input:focus { border-color: rgba(240, 199, 94, 0.7); }
+    .verify-actions { display: flex; gap: 10px; margin-top: 14px; }
+    .verify-actions button {
+        flex: 1;
+        padding: 11px 18px;
+        border-radius: 999px;
+        border: none;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .verify-actions .primary { background: linear-gradient(140deg, #f6d27e, #c8952f); color: #2a1e0c; }
+    .verify-actions .ghost { background: rgba(246, 236, 214, 0.1); color: #f6ecd6; border: 1px solid rgba(246, 236, 214, 0.28); }
+    .verify-result { margin-top: 16px; font-size: 13px; line-height: 1.8; min-height: 20px; }
+    .verify-result b { color: var(--gold-light); }
+    .verify-result .ok { color: #7fe0aa; }
+    .verify-result .bad { color: #ff9a8f; }
+    .overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 80;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 18px;
+        background: rgba(4, 9, 14, 0.82);
+        backdrop-filter: blur(6px);
+    }
+    .overlay.show { display: flex; }
+    .result-card {
+        width: min(420px, 100%);
+        padding: 30px 26px 26px;
+        border-radius: 22px;
+        text-align: center;
+        color: #f6ecd6;
+        background:
+            radial-gradient(circle at 50% 0%, rgba(240, 199, 94, 0.28), transparent 55%),
+            linear-gradient(160deg, #23364a, #101d28);
+        border: 1px solid rgba(240, 199, 94, 0.4);
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+        animation: rise 0.42s ease both;
+    }
+    .result-card .seal {
+        width: 74px;
+        height: 74px;
+        margin: 0 auto 14px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 36px;
+        background: linear-gradient(140deg, #f6d27e, #c8952f);
+        box-shadow: 0 12px 28px rgba(200, 149, 47, 0.4), inset 0 0 0 4px rgba(255, 255, 255, 0.3);
+    }
+    .result-card h2 { margin: 0 0 8px; font-size: 23px; letter-spacing: 1px; color: var(--gold-light); }
+    .result-card .amount {
+        font-size: clamp(38px, 10vw, 52px);
+        font-weight: 900;
+        font-family: "Courier New", monospace;
+        color: #ffe9a8;
+        line-height: 1.1;
+        margin: 6px 0 2px;
+        text-shadow: 0 4px 18px rgba(240, 199, 94, 0.35);
+    }
+    .result-card .amount small { font-size: 14px; letter-spacing: 2px; margin-left: 4px; color: rgba(246, 236, 214, 0.75); }
+    .result-card .desc { font-size: 12.5px; line-height: 1.8; color: rgba(246, 236, 214, 0.72); margin: 8px 0 22px; }
+    .result-card .desc b { color: var(--gold-light); }
+    .result-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .result-actions a, .result-actions button {
+        padding: 11px 22px;
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+        font-family: inherit;
+        border: none;
+        transition: filter 0.2s, background 0.2s;
+    }
+    .result-actions .primary { background: linear-gradient(140deg, #f6d27e, #c8952f); color: #2a1e0c; }
+    .result-actions .primary:hover { filter: brightness(1.06); }
+    .result-actions .ghost { background: rgba(246, 236, 214, 0.1); color: #f6ecd6; border: 1px solid rgba(246, 236, 214, 0.28); }
+    .result-actions .ghost:hover { background: rgba(246, 236, 214, 0.18); }
+    .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 34px;
+        transform: translate(-50%, 20px);
+        z-index: 100;
+        max-width: 86vw;
+        padding: 12px 20px;
+        border-radius: 999px;
+        background: rgba(14, 22, 30, 0.95);
+        border: 1px solid rgba(240, 199, 94, 0.4);
+        color: #f6ecd6;
+        font-size: 13px;
+        font-weight: 600;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.25s, transform 0.25s;
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 95; overflow: hidden; }
+    .confetti i {
+        position: absolute;
+        top: -12px;
+        width: 9px;
+        height: 15px;
+        border-radius: 2px;
+        animation: fall linear forwards;
+    }
+    @keyframes fall {
+        0% { transform: translate3d(0, -10vh, 0) rotate(0deg); opacity: 1; }
+        100% { transform: translate3d(var(--drift, 40px), 108vh, 0) rotate(720deg); opacity: 0.9; }
+    }
+    @media (max-width: 480px) {
+        .brand small { display: none; }
+        .wallet .chip.user { display: none; }
+        .ticket-head { flex-direction: column; gap: 4px; }
+        .ticket-meta { text-align: left; }
+        .winning-zone { gap: 10px; padding: 9px; }
+        .winning-number { min-width: 118px; letter-spacing: 4px; }
+        .cell-prize { flex-basis: 34%; }
+        .barcode { width: 140px; }
+    }
+</style>
+</head>
+<body>
+<header class="topbar">
+    <a class="back" href="/mall.html">← 积分商城</a>
+    <div class="brand">幸运刮刮乐 <small>LUCKY SCRATCH</small></div>
+    <button class="verify-trigger" id="verifyOpen">条码核验</button>
+    <div class="wallet">
+        <span class="chip user" id="userChip">👤 <b id="userName">--</b></span>
+        <span class="chip">🏦 理财 <b id="fundBalance">0.00</b></span>
+    </div>
+</header>
+<main>
+    <section class="entry-panel" id="entryPanel">
+        <div class="stub">🎫</div>
+        <h1>刮开你的好运</h1>
+        <p class="sub">输入本人购买的刮刮乐卡密，开始刮奖<br>20 个幸运格 · 最高奖金 88888 积分</p>
+        <div class="code-field">
+            <input id="codeInput" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="请输入刮刮乐卡密">
+            <button id="startBtn">开始刮奖</button>
+        </div>
+        <div class="entry-error" id="entryError"></div>
+        <div class="odds-block">
+            <button class="odds-toggle" id="oddsToggle" type="button" aria-expanded="false" aria-controls="oddsPanel">
+                <span>📊 中奖概率公示</span>
+                <span class="arrow" id="oddsArrow">展开 ▾</span>
+            </button>
+            <div class="odds-panel" id="oddsPanel" hidden>
+                <div class="odds-summary">
+                    <div><span>总中奖率</span><b id="oddsWinRate">--</b></div>
+                    <div><span>期望返还 / 张</span><b id="oddsExpected">--</b></div>
+                    <div><span>单张售价</span><b id="oddsPrice">--</b></div>
+                </div>
+                <table class="odds-table">
+                    <thead>
+                        <tr><th>单张总奖金（积分）</th><th>中奖概率</th></tr>
+                    </thead>
+                    <tbody id="oddsBody">
+                        <tr><td colspan="2" class="odds-loading">加载中…</td></tr>
+                    </tbody>
+                </table>
+                <p class="odds-note">说明：概率由服务器根据当前实际开奖算法精确计算（枚举全部可能结果）。总奖金为所有与中奖号码一致的格子奖金之和，超过封顶值按规则调整。各档位互不重叠，概率合计 100%。</p>
+            </div>
+        </div>
+        <div class="steps">
+            <b>如何获得卡密</b><br>
+            1. 前往积分商城购买「🎫 刮刮乐」（888 积分，单日限购 1 次）<br>
+            2. 支付成功后进入邮箱领取刮刮乐卡密<br>
+            3. 回到本页输入卡密即可开始刮奖<br>
+            <b>提示</b>：数字与上方中奖号码一致即中该格奖金，20 格全部刮完后奖金自动存入理财钱包；商品一经购买不可退款。
+        </div>
+    </section>
+    <section class="game-panel" id="gamePanel">
+        <div class="ticket-shell">
+            <div class="ticket">
+                <div class="ticket-head">
+                    <div class="ticket-brand">🎫 幸运刮刮乐<span>SCRATCH &amp; WIN</span></div>
+                    <div class="ticket-meta">
+                        售价 <b>888 积分</b> · 最高奖 <b>88888 积分</b><br>
+                        第 <span id="issueNo">2026-001</span> 期 · 单日限购 1 张
+                    </div>
+                </div>
+                <div class="winning-zone">
+                    <div class="winning-label">中奖号码<small>WINNING NUMBER</small></div>
+                    <div class="winning-number" id="winningNumber">---</div>
+                </div>
+                <p class="rule-line">刮开下方 <b>20</b> 个覆盖区，若刮出的数字与上方 <b>中奖号码</b> 完全一致，即中该格上方所示奖金；<b>20 格全部刮开</b>后，奖金自动存入理财钱包。</p>
+                <div class="grid" id="grid"></div>
+                <div class="ticket-foot">
+                    <div class="fine">
+                        <b>兑奖说明</b>：本票奖金以积分形式发放，全部覆盖区刮开后自动入账，无需人工兑奖；<br>
+                        本票仅限购买账号本人使用，不可转赠、不可退款、不可回收；伪造必究。
+                    </div>
+                    <div class="barcode-zone">
+                        <div class="barcode" id="barcode"></div>
+                        <div class="serial" id="serialText">NO. 0000 0000 0000</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="progress-bar">
+            <span>已刮开</span>
+            <b id="progressCount">0 / 20</b>
+            <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+            <button id="soundBtn" style="background:none;border:none;color:#f6ecd6;font-size:16px;cursor:pointer;padding:0;" title="刮擦音效">🔊</button>
+        </div>
+        <div class="actions-row">
+            <a href="/mall.html">← 返回商城</a>
+            <a href="/fund.html">🏦 查看理财钱包</a>
+            <button id="refreshBtn">🔄 刷新彩票状态</button>
+        </div>
+    </section>
+</main>
+<div class="overlay" id="resultOverlay">
+    <div class="result-card">
+        <div class="seal" id="resultSeal">🎉</div>
+        <h2 id="resultTitle">恭喜中奖</h2>
+        <div class="amount"><span id="resultAmount">0</span><small>积分</small></div>
+        <p class="desc" id="resultDesc"></p>
+        <div class="result-actions">
+            <a class="primary" href="/fund.html">查看理财钱包</a>
+            <button class="ghost" id="closeResult">知道了</button>
+        </div>
+    </div>
+</div>
+<div class="overlay" id="verifyOverlay">
+    <div class="verify-card">
+        <h3>条码核验</h3>
+        <p>扫描彩票右下角条形码，或手动输入下方 12 位流水号，核验彩票真伪与兑奖状态。</p>
+        <input class="verify-input" id="verifyInput" type="text" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="请输入 12 位流水号">
+        <div class="verify-actions">
+            <button class="primary" id="verifyBtn">开始核验</button>
+            <button class="ghost" id="verifyClose">关闭</button>
+        </div>
+        <div class="verify-result" id="verifyResult"></div>
+    </div>
+</div>
+<div class="confetti" id="confetti"></div>
+<div class="toast" id="toast"></div>
+<script>
+(function () {
+    var csrfToken = null;
+    var csrfPromise = null;
+    var state = {
+        code: '',
+        winningNumber: '',
+        cells: [],
+        revealed: {},
+        completed: false,
+        started: false,
+        revealing: {},
+        soundOn: true
+    };
+    var audioCtx = null;
+    var noiseNode = null;
+    var noiseGain = null;
+    var toastTimer = null;
+    var drawing = null;
+
+    function $(id) { return document.getElementById(id); }
+
+    function showToast(text) {
+        var el = $('toast');
+        el.textContent = text;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2600);
+    }
+
+    async function getCsrf(force) {
+        if (!force && csrfToken) return csrfToken;
+        if (csrfPromise) return csrfPromise;
+        csrfPromise = fetch('/api/csrf-token', { credentials: 'include', headers: { 'Accept': 'application/json' } })
+            .then(function (r) {
+                if (!r.ok) throw new Error('无法获取安全令牌');
+                return r.json();
+            })
+            .then(function (data) {
+                csrfToken = data.csrf_token;
+                csrfPromise = null;
+                return csrfToken;
+            })
+            .catch(function (err) {
+                csrfPromise = null;
+                throw err;
+            });
+        return csrfPromise;
+    }
+
+    async function api(url, options) {
+        var opts = options || {};
+        opts.credentials = 'include';
+        opts.headers = opts.headers || {};
+        opts.headers['Content-Type'] = 'application/json';
+        var method = (opts.method || 'GET').toUpperCase();
+        if (method !== 'GET') {
+            opts.headers['X-CSRF-Token'] = await getCsrf(false);
+        }
+        var response = await fetch(url, opts);
+        var data = null;
+        try { data = await response.json(); } catch (e) { data = {}; }
+        if (response.status === 403 && method !== 'GET' && data && /CSRF/i.test(data.error || '')) {
+            opts.headers['X-CSRF-Token'] = await getCsrf(true);
+            response = await fetch(url, opts);
+            try { data = await response.json(); } catch (e) { data = {}; }
+        }
+        if (response.status === 401) {
+            window.location.href = '/login.html';
+            throw new Error('登录已过期');
+        }
+        if (!response.ok) {
+            var error = new Error((data && data.error) || ('请求失败 (' + response.status + ')'));
+            error.status = response.status;
+            error.data = data;
+            throw error;
+        }
+        return data;
+    }
+
+    function loadWallet() {
+        api('/api/check-auth').then(function (data) {
+            if (data && data.authenticated) {
+                $('userName').textContent = data.username || '--';
+                if (typeof data.fundBalance === 'number') {
+                    $('fundBalance').textContent = Number(data.fundBalance).toFixed(2);
+                }
+            }
+        }).catch(function () {});
+    }
+
+    function setFund(value) {
+        if (typeof value === 'number') {
+            $('fundBalance').textContent = Number(value).toFixed(2);
+        }
+    }
+
+    function formatPrize(value) {
+        return Number(value || 0).toLocaleString('zh-CN');
+    }
+
+    var oddsLoaded = false;
+    var oddsLoading = false;
+
+    function formatPercent(probability) {
+        var pct = Number(probability || 0) * 100;
+        if (pct >= 10) return pct.toFixed(2) + '%';
+        if (pct >= 1) return pct.toFixed(3) + '%';
+        return pct.toFixed(4) + '%';
+    }
+
+    function renderOdds(data) {
+        $('oddsWinRate').textContent = formatPercent(data.winProbability);
+        $('oddsExpected').textContent = formatPrize(data.expectedPayout) + ' 积分';
+        $('oddsPrice').textContent = formatPrize(data.price) + ' 积分';
+        var body = $('oddsBody');
+        body.innerHTML = '';
+        (data.bands || []).forEach(function (band) {
+            var tr = document.createElement('tr');
+            if (!band.max) tr.className = 'lose';
+            var label;
+            if (band.min === band.max) {
+                label = band.min ? formatPrize(band.min) + '（最高奖）' : '0（未中奖）';
+            } else {
+                label = formatPrize(band.min) + ' – ' + formatPrize(band.max);
+            }
+            var nameCell = document.createElement('td');
+            nameCell.textContent = label;
+            var probCell = document.createElement('td');
+            probCell.textContent = formatPercent(band.probability);
+            tr.appendChild(nameCell);
+            tr.appendChild(probCell);
+            body.appendChild(tr);
+        });
+    }
+
+    function loadOdds() {
+        if (oddsLoaded || oddsLoading) return;
+        oddsLoading = true;
+        $('oddsBody').innerHTML = '<tr><td colspan="2" class="odds-loading">加载中…</td></tr>';
+        api('/api/scratch/odds').then(function (data) {
+            oddsLoaded = true;
+            renderOdds(data);
+        }).catch(function (error) {
+            $('oddsBody').innerHTML = '<tr><td colspan="2" class="odds-loading">概率数据加载失败，请稍后重试</td></tr>';
+        }).finally(function () {
+            oddsLoading = false;
+        });
+    }
+
+    $('oddsToggle').addEventListener('click', function () {
+        var panel = $('oddsPanel');
+        var willOpen = panel.hidden;
+        panel.hidden = !willOpen;
+        this.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+        $('oddsArrow').textContent = willOpen ? '收起 ▴' : '展开 ▾';
+        if (willOpen) loadOdds();
+    });
+
+    var CODE39_PATTERNS = {
+        '0': '000110100', '1': '100100001', '2': '001100001', '3': '101100000',
+        '4': '000110001', '5': '100110000', '6': '001110000', '7': '000100101',
+        '8': '100100100', '9': '001100100', '*': '010010100'
+    };
+
+    function code39Bits(text) {
+        var chars = ('*' + text + '*').split('');
+        var bits = [];
+        for (var i = 0; i < chars.length; i++) {
+            var pattern = CODE39_PATTERNS[chars[i]];
+            if (!pattern) return '';
+            if (i > 0) bits.push(0);
+            for (var e = 0; e < 9; e++) {
+                var width = pattern.charAt(e) === '1' ? 2 : 1;
+                var bar = e % 2 === 0 ? 1 : 0;
+                for (var w = 0; w < width; w++) bits.push(bar);
+            }
+        }
+        return bits;
+    }
+
+    function renderBarcode(text) {
+        var bits = code39Bits(text);
+        if (!bits.length) return '';
+        var quiet = 10;
+        var total = bits.length + quiet * 2;
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + total + ' 30" preserveAspectRatio="none" shape-rendering="crispEdges">';
+        var i = 0;
+        while (i < bits.length) {
+            if (bits[i] === 1) {
+                var j = i;
+                while (j < bits.length && bits[j] === 1) j++;
+                svg += '<rect x="' + (quiet + i) + '" y="0" width="' + (j - i) + '" height="30" fill="#2c241a"/>';
+                i = j;
+            } else {
+                i++;
+            }
+        }
+        return svg + '</svg>';
+    }
+
+    function fillSerial(serial, issue) {
+        var digits = String(serial || '').replace(/\D/g, '').slice(0, 12);
+        while (digits.length < 12) digits = '0' + digits;
+        $('serialText').textContent = 'NO. ' + digits.replace(/(\d{4})(\d{4})(\d{4})/, '$1 $2 $3');
+        $('issueNo').textContent = issue || '--';
+        $('barcode').innerHTML = renderBarcode(digits);
+    }
+
+    function buildGrid() {
+        var grid = $('grid');
+        grid.innerHTML = '';
+        state.cells.forEach(function (cell) {
+            var el = document.createElement('div');
+            el.className = 'cell';
+            el.setAttribute('data-index', cell.index);
+            var prize = document.createElement('div');
+            prize.className = 'cell-prize';
+            prize.innerHTML = '<b>' + formatPrize(cell.prize) + '</b><i>积分</i>';
+            var secret = document.createElement('div');
+            secret.className = 'cell-secret';
+            var num = document.createElement('span');
+            num.className = 'cell-number';
+            num.textContent = '---';
+            var canvas = document.createElement('canvas');
+            canvas.setAttribute('data-index', cell.index);
+            secret.appendChild(num);
+            secret.appendChild(canvas);
+            el.appendChild(prize);
+            el.appendChild(secret);
+            grid.appendChild(el);
+        });
+        grid.querySelectorAll('canvas').forEach(prepareCoat);
+    }
+
+    function paintCoat(canvas) {
+        var rect = canvas.getBoundingClientRect();
+        var dpr = Math.min(window.devicePixelRatio || 1, 3);
+        var w = Math.max(1, Math.round(rect.width));
+        var h = Math.max(1, Math.round(rect.height));
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        var ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        var grad = ctx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, '#d8dde4');
+        grad.addColorStop(0.35, '#aeb7c2');
+        grad.addColorStop(0.52, '#eef1f5');
+        grad.addColorStop(0.68, '#b3bcc7');
+        grad.addColorStop(1, '#8f99a6');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+        ctx.globalAlpha = 0.18;
+        for (var i = 0; i < 90; i++) {
+            ctx.fillStyle = i % 3 === 0 ? '#ffffff' : '#6f7a88';
+            var px = Math.random() * w;
+            var py = Math.random() * h;
+            var size = Math.random() * 2 + 0.6;
+            ctx.fillRect(px, py, size, size);
+        }
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+        ctx.lineWidth = 1;
+        for (var k = -h; k < w; k += 12) {
+            ctx.beginPath();
+            ctx.moveTo(k, 0);
+            ctx.lineTo(k + h, h);
+            ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(45,55,68,0.55)';
+        ctx.font = '900 ' + Math.max(10, Math.min(w, h) * 0.18) + 'px "PingFang SC","Microsoft YaHei",sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('刮开', w / 2, h / 2 + 1);
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(3, 3, w - 6, h - 6);
+        canvas.dataset.painted = '1';
+        canvas.dataset.scratchCount = '0';
+    }
+
+    function prepareCoat(canvas) {
+        cancelAnimationFrame(canvas._raf || 0);
+        if (document.body.contains(canvas) && canvas.getBoundingClientRect().width > 0) {
+            paintCoat(canvas);
+        } else {
+            canvas._raf = requestAnimationFrame(function () { prepareCoat(canvas); });
+        }
+        canvas.addEventListener('pointerdown', onPointerDown);
+    }
+
+    function startSound() {
+        if (!state.soundOn) return;
+        try {
+            if (!audioCtx) {
+                var Ctx = window.AudioContext || window.webkitAudioContext;
+                if (!Ctx) return;
+                audioCtx = new Ctx();
+                var bufferSize = audioCtx.sampleRate * 0.4;
+                var buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                var data = buffer.getChannelData(0);
+                for (var i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * 0.6;
+                }
+                noiseNode = audioCtx.createBufferSource();
+                noiseNode.buffer = buffer;
+                noiseNode.loop = true;
+                noiseGain = audioCtx.createGain();
+                noiseGain.gain.value = 0;
+                noiseNode.connect(noiseGain);
+                noiseGain.connect(audioCtx.destination);
+                noiseNode.start();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            noiseGain.gain.setTargetAtTime(0.045, audioCtx.currentTime, 0.03);
+        } catch (e) {}
+    }
+
+    function stopSound() {
+        if (noiseGain && audioCtx) {
+            noiseGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.06);
+        }
+    }
+
+    function onPointerDown(event) {
+        var canvas = event.currentTarget;
+        if (canvas.classList.contains('cleared')) return;
+        event.preventDefault();
+        var el = canvas.closest('.cell');
+        var index = Number(el.getAttribute('data-index'));
+        if (state.revealed[index]) return;
+        canvas.setPointerCapture(event.pointerId);
+        drawing = { canvas: canvas, index: index, lastX: null, lastY: null };
+        startSound();
+        scratchAt(canvas, event);
+    }
+
+    function scratchAt(canvas, event) {
+        var rect = canvas.getBoundingClientRect();
+        var x = event.clientX - rect.left;
+        var y = event.clientY - rect.top;
+        var ctx = canvas.getContext('2d');
+        var radius = Math.max(12, Math.min(rect.width, rect.height) * 0.3);
+        ctx.globalCompositeOperation = 'destination-out';
+        if (drawing && drawing.lastX !== null) {
+            var steps = Math.max(1, Math.round(Math.hypot(x - drawing.lastX, y - drawing.lastY) / 4));
+            for (var i = 0; i < steps; i++) {
+                var t = i / steps;
+                var ix = drawing.lastX + (x - drawing.lastX) * t;
+                var iy = drawing.lastY + (y - drawing.lastY) * t;
+                ctx.beginPath();
+                ctx.arc(ix, iy, radius * 0.55, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        ctx.beginPath();
+        ctx.arc(x, y, radius * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+        if (drawing) { drawing.lastX = x; drawing.lastY = y; }
+        var count = Number(canvas.dataset.scratchCount || 0) + 1;
+        canvas.dataset.scratchCount = count;
+        if (count % 5 === 0 && scratchRatio(canvas) >= 0.42) {
+            revealCell(canvas, drawing ? drawing.index : Number(canvas.getAttribute('data-index')));
+        }
+    }
+
+    function scratchRatio(canvas) {
+        var ctx = canvas.getContext('2d');
+        try {
+            var data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            var total = 0;
+            var clear = 0;
+            for (var i = 3; i < data.length; i += 4 * 16) {
+                total++;
+                if (data[i] < 40) clear++;
+            }
+            return total > 0 ? clear / total : 0;
+        } catch (e) {
+            return 0;
+        }
+    }
+
+    document.addEventListener('pointermove', function (event) {
+        if (!drawing) return;
+        var canvas = drawing.canvas;
+        if (!canvas.isConnected) { drawing = null; return; }
+        event.preventDefault();
+        scratchAt(canvas, event);
+    }, { passive: false });
+
+    document.addEventListener('pointerup', function () {
+        if (!drawing) {
+            stopSound();
+            return;
+        }
+        var canvas = drawing.canvas;
+        var index = drawing.index;
+        drawing = null;
+        stopSound();
+        if (!state.revealed[index] && scratchRatio(canvas) >= 0.36) {
+            revealCell(canvas, index);
+        }
+    });
+
+    document.addEventListener('pointercancel', function () {
+        drawing = null;
+        stopSound();
+    });
+
+    function revealCell(canvas, index) {
+        if (state.revealed[index] || state.revealing[index]) return;
+        state.revealing[index] = true;
+        var el = canvas.closest('.cell');
+        canvas.classList.add('cleared');
+        el.classList.add('revealed');
+        var numberEl = el.querySelector('.cell-number');
+        var localNumber = '***';
+        api('/api/scratch/reveal', {
+            method: 'POST',
+            body: JSON.stringify({ code: state.code, index: index })
+        }).then(function (data) {
+            state.revealing[index] = false;
+            state.revealed[index] = true;
+            var number = data.number;
+            numberEl.textContent = number;
+            localNumber = number;
+            if (number === state.winningNumber) {
+                el.classList.add('win');
+            }
+            updateProgress(data.revealCount);
+            setFund(data.fundBalance);
+            if (data.completed) {
+                state.completed = true;
+                if (Array.isArray(data.cells)) {
+                    data.cells.forEach(function (cell) {
+                        var cellEl = document.querySelector('.cell[data-index="' + cell.index + '"]');
+                        if (!cellEl) return;
+                        var n = cellEl.querySelector('.cell-number');
+                        n.textContent = cell.number;
+                        cellEl.classList.add('revealed');
+                        var cv = cellEl.querySelector('canvas');
+                        if (cv) cv.classList.add('cleared');
+                        if (cell.number === state.winningNumber) cellEl.classList.add('win');
+                    });
+                }
+                setTimeout(function () {
+                    showResult(data.totalPrize || 0, data.fundBalance);
+                }, 520);
+            }
+        }).catch(function (error) {
+            state.revealing[index] = false;
+            state.revealed[index] = false;
+            el.classList.remove('revealed');
+            canvas.classList.remove('cleared');
+            numberEl.textContent = '---';
+            if (el.classList.contains('win')) el.classList.remove('win');
+            if (canvas.dataset.painted !== '1') paintCoat(canvas);
+            showToast(error.message || '刮奖失败，请重试');
+        });
+    }
+
+    function updateProgress(count) {
+        var value = Math.max(0, Math.min(20, Number(count) || 0));
+        $('progressCount').textContent = value + ' / 20';
+        $('progressFill').style.width = (value / 20 * 100) + '%';
+    }
+
+    function confetti() {
+        var layer = $('confetti');
+        layer.innerHTML = '';
+        var colors = ['#f6d27e', '#c8952f', '#d64541', '#2fa86a', '#4a90d9', '#f0c75e'];
+        for (var i = 0; i < 70; i++) {
+            var piece = document.createElement('i');
+            piece.style.left = Math.random() * 100 + 'vw';
+            piece.style.background = colors[Math.floor(Math.random() * colors.length)];
+            piece.style.animationDuration = (2.2 + Math.random() * 1.8) + 's';
+            piece.style.animationDelay = (Math.random() * 0.6) + 's';
+            piece.style.setProperty('--drift', (Math.random() * 160 - 80) + 'px');
+            piece.style.width = (6 + Math.random() * 6) + 'px';
+            piece.style.height = (10 + Math.random() * 10) + 'px';
+            layer.appendChild(piece);
+        }
+        setTimeout(function () { layer.innerHTML = ''; }, 4800);
+    }
+
+    function showResult(prize, fund) {
+        var win = Number(prize) > 0;
+        $('resultSeal').textContent = win ? '🎉' : '🍀';
+        $('resultTitle').textContent = win ? '恭喜中奖' : '谢谢惠顾';
+        $('resultAmount').textContent = formatPrize(prize);
+        $('resultDesc').innerHTML = win
+            ? '奖金已自动存入你的 <b>理财钱包</b>，可随时前往查看或提现。'
+            : '本次未刮出与中奖号码一致的格子，好运下次再来。';
+        $('resultOverlay').classList.add('show');
+        setFund(fund);
+        if (win) confetti();
+    }
+
+    function applyTicket(data) {
+        state.code = data.code;
+        state.winningNumber = data.winningNumber;
+        state.cells = data.cells || [];
+        state.completed = !!data.completed;
+        state.revealed = {};
+        state.revealing = {};
+        state.started = true;
+        $('entryPanel').style.display = 'none';
+        $('gamePanel').classList.add('show');
+        $('winningNumber').textContent = data.winningNumber;
+        fillSerial(data.serial, data.issueNo);
+        updateProgress(data.revealCount || 0);
+        setFund(data.fundBalance);
+        buildGrid();
+        state.cells.forEach(function (cell) {
+            var el = document.querySelector('.cell[data-index="' + cell.index + '"]');
+            if (!el) return;
+            if (cell.revealed) {
+                state.revealed[cell.index] = true;
+                var cv = el.querySelector('canvas');
+                if (cv) cv.classList.add('cleared');
+                el.classList.add('revealed');
+                el.querySelector('.cell-number').textContent = cell.number;
+                if (cell.number === state.winningNumber) el.classList.add('win');
+            }
+        });
+        if (state.completed) {
+            setTimeout(function () {
+                showResult(data.totalPrize || 0, data.fundBalance);
+            }, 420);
+        }
+    }
+
+    async function startGame() {
+        var code = ($('codeInput').value || '').trim().toUpperCase();
+        $('entryError').textContent = '';
+        if (!code) {
+            $('entryError').textContent = '请输入刮刮乐卡密';
+            return;
+        }
+        var btn = $('startBtn');
+        btn.disabled = true;
+        btn.textContent = '加载中...';
+        try {
+            var data = await api('/api/scratch/start', {
+                method: 'POST',
+                body: JSON.stringify({ code: code })
+            });
+            applyTicket(data);
+        } catch (error) {
+            if (error.status === 401) return;
+            $('entryError').textContent = error.message || '无法开始刮奖';
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '开始刮奖';
+        }
+    }
+
+    async function refreshTicket() {
+        if (!state.code) return;
+        try {
+            var data = await api('/api/scratch/start', {
+                method: 'POST',
+                body: JSON.stringify({ code: state.code })
+            });
+            applyTicket(data);
+            showToast('彩票状态已刷新');
+        } catch (error) {
+            showToast(error.message || '刷新失败');
+        }
+    }
+
+    $('startBtn').addEventListener('click', startGame);
+    $('codeInput').addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') startGame();
+    });
+    $('refreshBtn').addEventListener('click', refreshTicket);
+    $('closeResult').addEventListener('click', function () {
+        $('resultOverlay').classList.remove('show');
+    });
+    $('soundBtn').addEventListener('click', function () {
+        state.soundOn = !state.soundOn;
+        this.textContent = state.soundOn ? '🔊' : '🔇';
+        if (!state.soundOn) stopSound();
+    });
+
+    var VERIFY_STATUS = {
+        unused: '已售出，尚未刮开',
+        active: '已激活，正在刮奖',
+        claimed: '已完成兑奖',
+        void: '已作废'
+    };
+
+    function runVerify(serial) {
+        var digits = String(serial || '').replace(/\D/g, '');
+        var box = $('verifyResult');
+        if (digits.length !== 12) {
+            box.innerHTML = '<span class="bad">流水号应为 12 位数字</span>';
+            return;
+        }
+        box.innerHTML = '正在核验…';
+        fetch('/api/scratch/verify?serial=' + digits, { credentials: 'include' })
+            .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+            .then(function (res) {
+                var data = res.data || {};
+                if (!res.ok) {
+                    box.innerHTML = '<span class="bad">' + (data.error || '核验失败') + '</span>';
+                    return;
+                }
+                if (!data.valid) {
+                    box.innerHTML = '<span class="bad">未查询到该流水号，请核对后重试</span>';
+                    return;
+                }
+                var html = '<span class="ok">✔ 彩票真实有效</span><br>';
+                html += '期号：<b>第 ' + (data.issueNo || '--') + ' 期</b><br>';
+                html += '状态：<b>' + (VERIFY_STATUS[data.status] || data.status) + '</b>';
+                if (data.completed) {
+                    html += '<br>兑奖金额：<b>' + formatPrize(data.totalPrize) + ' 积分</b>';
+                }
+                box.innerHTML = html;
+            })
+            .catch(function () {
+                box.innerHTML = '<span class="bad">网络异常，请稍后重试</span>';
+            });
+    }
+
+    function openVerify(serial) {
+        $('verifyOverlay').classList.add('show');
+        if (serial) $('verifyInput').value = serial;
+        $('verifyResult').textContent = '';
+        if (serial) runVerify(serial);
+        else $('verifyInput').focus();
+    }
+
+    $('verifyOpen').addEventListener('click', function () { openVerify(''); });
+    $('verifyClose').addEventListener('click', function () { $('verifyOverlay').classList.remove('show'); });
+    $('verifyBtn').addEventListener('click', function () { runVerify($('verifyInput').value); });
+    $('verifyInput').addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') runVerify(this.value);
+    });
+
+    var params = new URLSearchParams(window.location.search);
+    var preset = (params.get('code') || '').trim();
+    var verifyPreset = (params.get('verify') || params.get('serial') || '').trim();
+    if (verifyPreset) openVerify(verifyPreset);
+    if (preset) {
+        $('codeInput').value = preset.toUpperCase();
+        startGame();
+    }
+
+    loadWallet();
+})();
+</script>
+</body>
+</html>

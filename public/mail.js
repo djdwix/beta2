@@ -217,6 +217,9 @@ async function loadMailList() {
             } else if (item.type === 'premium_boost_code') {
                 typeLabel = '高级加成卡';
                 badgeClass = 'premium_boost';
+            } else if (item.type === 'scratch_code') {
+                typeLabel = '刮刮乐';
+                badgeClass = 'code';
             } else if (item.type === 'coupon') {
                 typeLabel = '优惠券';
                 badgeClass = 'coupon';

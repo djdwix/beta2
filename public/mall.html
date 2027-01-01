@@ -248,6 +248,13 @@
             font-weight: 600;
             font-size: 15px;
         }
+        .mall-card .quantity-control .qty-limit-tip {
+            min-width: auto;
+            font-size: 11px;
+            font-weight: 500;
+            color: #999;
+            padding-right: 10px;
+        }
         .mall-card .buy-btn {
             padding: 8px 20px;
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
@@ -705,6 +712,7 @@
                     <span class="points-display" id="pointsDisplay">⭐ 0 积分</span>
                     <a href="/mail.html" class="mail-link" id="mailLink" target="_blank" rel="noopener">📬 邮箱 <span class="mail-badge" id="mailBadge" style="display:none;">0</span></a>
                     <a href="/fund.html" class="fund-link">🏦 理财</a>
+                    <a href="/scratch.html" class="fund-link">🎫 刮刮乐</a>
                     <a href="/refund.html" class="refund-entry"><i class="fas fa-undo-alt"></i> 退款</a>
                     <button class="refresh-btn" id="refreshBtn"><i class="fas fa-sync-alt"></i></button>
                     <a href="/" class="back-link">← 返回</a>
@@ -951,6 +959,9 @@
         var priceTiers = [];
         var isNewUser = false;
         var fundBalance = 0;
+        var welfareActive = false;
+        var welfareDiscount = 1.0;
+        var welfareRefreshTimer = null;
 
         var cache = {
             auth: { data: null, lastFetch: 0, ttl: 60000 },
@@ -1054,6 +1065,9 @@
         }
 
         function getFinalPrice(basePrice, multiplier) {
+            if (welfareActive) {
+                return Math.round(basePrice * welfareDiscount * 100) / 100;
+            }
             return Math.round(basePrice * multiplier * 100) / 100;
         }
 
@@ -1091,8 +1105,33 @@
                 if (data.isNewUser !== undefined) {
                     isNewUser = data.isNewUser;
                 }
+                if (data.welfareActive !== undefined) {
+                    welfareActive = !!data.welfareActive;
+                }
+                if (data.welfareDiscount !== undefined) {
+                    welfareDiscount = data.welfareDiscount;
+                }
+                if (data.welfareEndAt !== undefined) {
+                    scheduleWelfareRefresh(data.welfareEndAt);
+                }
                 updatePriceMultiplierDisplay();
+                if (productData && productData.length > 0) {
+                    renderProducts(productData);
+                }
             }
+        }
+
+        function scheduleWelfareRefresh(endAt) {
+            if (welfareRefreshTimer) { clearTimeout(welfareRefreshTimer); }
+            welfareRefreshTimer = null;
+            var delay = endAt - Date.now();
+            if (isNaN(delay)) { return; }
+            delay = Math.max(1000, Math.min(delay + 500, 2147483000));
+            welfareRefreshTimer = setTimeout(function() {
+                loadUserInfo(true).then(function() {
+                    if (productData && productData.length > 0) { renderProducts(productData); }
+                });
+            }, delay);
         }
 
         async function getCachedAuth(forceRefresh) {
@@ -1250,7 +1289,9 @@
                 var effectivePts = effectivePoints;
 
                 var multiplierDisplay = '';
-                if (multiplier > 1.0) {
+                if (welfareActive) {
+                    multiplierDisplay = '<div class="card-price-multiplier" style="border-left-color:#f59e0b;background:#fff7e6;color:#b45309;"><i class="fas fa-gift"></i> 福利时间 · 原价' + Math.round(welfareDiscount * 100) / 10 + '折</div>';
+                } else if (multiplier > 1.0) {
                     var percentIncrease = ((multiplier - 1) * 100).toFixed(0);
                     multiplierDisplay = '<div class="card-price-multiplier"><i class="fas fa-arrow-up"></i> 溢价 +' + percentIncrease + '% (有效积分 ' + Math.round(effectivePts).toLocaleString() + ')</div>';
                 } else {
@@ -1268,6 +1309,8 @@
                     badgeHtml = '<span class="card-badge">单日限购5次</span>';
                 } else if (product.type === 'premium_boost') {
                     badgeHtml = '<span class="card-badge">高级加成</span>';
+                } else if (product.type === 'scratch') {
+                    badgeHtml = '<span class="card-badge">单日限购1次</span>';
                 } else if (product.price > 10) {
                     badgeHtml = '<span class="card-badge">稀有</span>';
                 } else if (product.price <= 3) {
@@ -1295,16 +1338,16 @@
                                 <span class="card-price">
                                     <span class="currency">⭐</span> ${priceDisplay.toFixed(2)}
                                     ${hasPriceChange ? `<span class="original">原价 ${originalDisplay.toFixed(2)}</span>` : ''}
-                                    ${multiplier > 1.0 ? `<span class="multiplier-label">×${multiplier.toFixed(2)}</span>` : ''}
+                                    ${(!welfareActive && multiplier > 1.0) ? `<span class="multiplier-label">×${multiplier.toFixed(2)}</span>` : ''}
                                 </span>
                             </div>
                             <div class="card-actions">
                                 <div class="action-row">
-                                    <div class="quantity-control">
+                                    ${product.type === 'scratch' ? '<div class="quantity-control"><span class="qty-num" data-type="scratch">1</span><span class="qty-limit-tip">限购1张</span></div>' : `<div class="quantity-control">
                                         <button class="qty-dec" data-type="${product.type}">−</button>
                                         <span class="qty-num" data-type="${product.type}">1</span>
                                         <button class="qty-inc" data-type="${product.type}">+</button>
-                                    </div>
+                                    </div>`}
                                     <button class="buy-btn" data-type="${product.type}">购买</button>
                                     <button class="daifu-btn" data-type="${product.type}">🤝 代付</button>
                                 </div>
@@ -1529,6 +1572,12 @@
                 userPoints = data.totalPointsWithFund || data.totalPoints || 0;
                 fundBalance = data.fundBalance || 0;
                 isNewUser = data.isNewUser || false;
+                if (data.welfareActive !== undefined) {
+                    welfareActive = !!data.welfareActive;
+                }
+                if (data.welfareDiscount !== undefined) {
+                    welfareDiscount = data.welfareDiscount;
+                }
                 if (data.effectivePoints !== undefined) {
                     effectivePoints = data.effectivePoints;
                 }
@@ -1554,6 +1603,7 @@
                 var makeupUsedCount = data.makeupUsedCount || 0;
                 var gamblersPurchaseCount = data.gamblersPurchaseCount || 0;
                 var boxPurchaseCount = data.boxPurchaseCount || 0;
+                var scratchPurchaseCount = data.scratchPurchaseCount || 0;
 
                 var makeupBtn = document.querySelector('.buy-btn[data-type="makeup"]');
                 if (makeupBtn) {
@@ -1594,9 +1644,25 @@
                     }
                 }
 
+                var scratchBtn = document.querySelector('.buy-btn[data-type="scratch"]');
+                if (scratchBtn) {
+                    if (scratchPurchaseCount >= 1) {
+                        scratchBtn.disabled = true;
+                        scratchBtn.textContent = '📅 今日已购';
+                        scratchBtn.className = 'buy-btn purchased';
+                    } else {
+                        scratchBtn.disabled = false;
+                        scratchBtn.textContent = '购买 (1次)';
+                        scratchBtn.className = 'buy-btn';
+                    }
+                }
+
                 document.querySelectorAll('.daifu-btn').forEach(function(btn) {
                     var type = btn.getAttribute('data-type');
-                    if (type === 'makeup') {
+                    if (type === 'scratch') {
+                        btn.disabled = true;
+                        btn.textContent = '🎫 不支持代付';
+                    } else if (type === 'makeup') {
                         if (makeupUsedCount >= 3) {
                             btn.disabled = true;
                             btn.textContent = '✅ 已用尽';
@@ -1894,7 +1960,8 @@
                 { key: 'premiumBoostCodes', label: '💄 高级加成卡', icon: '💄', allowUse: true, allowRecycle: true },
                 { key: 'makeupCodes', label: '📝 补签卡', icon: '📝', allowUse: true, allowRecycle: false },
                 { key: 'gamblersCodes', label: '🎰 赌神卡', icon: '🎰', allowUse: true, allowRecycle: false },
-                { key: 'boxCodes', label: '🎁 盲盒卡', icon: '🎁', allowUse: true, allowRecycle: false }
+                { key: 'boxCodes', label: '🎁 盲盒卡', icon: '🎁', allowUse: true, allowRecycle: false },
+                { key: 'scratchCodes', label: '🎫 刮刮乐', icon: '🎫', allowUse: true, allowRecycle: false }
             ];
 
             categories.forEach(function(cat) {
@@ -1906,7 +1973,7 @@
                 html += '<div class="inventory-items">';
                 items.forEach(function(item) {
                     var expireText = '';
-                    if (item.expiresIn !== undefined) {
+                    if (item.expiresIn !== undefined && item.expiresIn !== null) {
                         if (item.expiresIn < 0.1) {
                             expireText = '⏰ 即将过期';
                         } else if (item.expiresIn < 1) {
@@ -1929,6 +1996,8 @@
                         useBtn = '<button class="use-btn" onclick="useGamblersCode(\'' + item.code + '\')">使用</button>';
                     } else if (cat.key === 'boxCodes') {
                         useBtn = '<button class="use-btn" onclick="useBoxCode(\'' + item.code + '\')">使用</button>';
+                    } else if (cat.key === 'scratchCodes') {
+                        useBtn = '<button class="use-btn" onclick="window.location.href=\'/scratch.html?code=' + encodeURIComponent(item.code) + '\'">去刮奖</button>';
                     }
 
                     if (cat.allowRecycle && item.recyclable) {

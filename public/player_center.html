@@ -243,6 +243,11 @@
                         </div>
                     </div>
                 </div>
+                <div class="coupon-section" style="margin-top:16px;">
+                    <div class="coupon-title"><i class="fas fa-right-left"></i> 账号数据迁移</div>
+                    <p style="font-size:13px;color:#777;margin:8px 0 12px;">可将当前账号的积分、订单、游戏及其他账号数据迁移至新的用户名和邮箱。迁移完成后，原账号将自动注销。每个QQ号仅支持迁移一次，且账号需先绑定QQ号。</p>
+                    <button class="btn-primary" id="openAccountMigrationBtn" style="width:100%;">申请迁移账号数据</button>
+                </div>
                 <div class="coupon-section">
                     <div class="coupon-title"><i class="fas fa-ticket-alt"></i> 优惠券背包 <button class="coupon-btn" id="showCouponBtn" style="margin-left:auto;padding:4px 16px;background:#667eea;border-radius:40px;font-size:13px;">查看全部</button></div>
                     <div class="coupon-stats">
@@ -336,6 +341,21 @@
     </div>
 
 
+
+    <div id="accountMigrationModal" class="modal">
+        <div class="modal-content">
+            <h3><i class="fas fa-right-left"></i> 账号数据迁移</h3>
+            <p style="font-size:13px;color:#777;margin:10px 0 16px;">填写未注册的新用户名和未绑定的新邮箱。系统将向当前账号的原邮箱发送确认邮件，完成原邮箱确认后，再向新邮箱发送验证码。</p>
+            <p style="font-size:12px;color:#c0392b;background:#fff3f3;border-radius:8px;padding:8px 10px;margin-bottom:12px;">每个QQ号仅支持迁移一次；当前账号未绑定QQ号时需先绑定QQ号才能申请迁移。</p>
+            <input type="text" id="migrationNewUsername" placeholder="新用户名（3-20位）" maxlength="20" autocomplete="off" style="width:100%;padding:12px 14px;border:2px solid #e0e0e0;border-radius:10px;margin-bottom:10px;">
+            <input type="email" id="migrationNewEmail" placeholder="新邮箱地址" autocomplete="email" style="width:100%;padding:12px 14px;border:2px solid #e0e0e0;border-radius:10px;">
+            <div id="accountMigrationMessage" style="font-size:13px;text-align:center;margin-top:12px;"></div>
+            <div style="display:flex;gap:12px;justify-content:center;margin-top:16px;">
+                <button class="btn-primary" id="submitAccountMigrationBtn">提交迁移申请</button>
+                <button class="close-modal" id="closeAccountMigrationBtn">取消</button>
+            </div>
+        </div>
+    </div>
 
     <div id="couponModal" class="modal">
         <div class="modal-content">
@@ -1092,6 +1112,51 @@
         }
 
         init();
+        var accountMigrationModal = document.getElementById('accountMigrationModal');
+        document.getElementById('openAccountMigrationBtn').addEventListener('click', function() {
+            accountMigrationModal.style.display = 'flex';
+            accountMigrationModal.classList.add('show');
+        });
+        document.getElementById('closeAccountMigrationBtn').addEventListener('click', function() {
+            accountMigrationModal.style.display = 'none';
+            accountMigrationModal.classList.remove('show');
+        });
+        accountMigrationModal.addEventListener('click', function(e) {
+            if (e.target === accountMigrationModal) {
+                accountMigrationModal.style.display = 'none';
+                accountMigrationModal.classList.remove('show');
+            }
+        });
+        document.getElementById('submitAccountMigrationBtn').addEventListener('click', async function() {
+            var btn = this;
+            var username = document.getElementById('migrationNewUsername').value.trim();
+            var email = document.getElementById('migrationNewEmail').value.trim().toLowerCase();
+            var msg = document.getElementById('accountMigrationMessage');
+            if (!username || !email) {
+                msg.textContent = '请填写新用户名和新邮箱';
+                msg.className = 'error';
+                return;
+            }
+            btn.disabled = true;
+            msg.textContent = '正在校验账号和邮箱并发送原邮箱确认邮件...';
+            msg.className = '';
+            try {
+                var result = await apiRequest('/api/account-migration/request', {
+                    method: 'POST',
+                    body: JSON.stringify({ new_username: username, new_email: email })
+                });
+                msg.textContent = result.message || '申请已提交，请检查原账号邮箱';
+                msg.className = 'success';
+                document.getElementById('migrationNewUsername').value = '';
+                document.getElementById('migrationNewEmail').value = '';
+            } catch (error) {
+                msg.textContent = error.message || '申请失败，请稍后重试';
+                msg.className = 'error';
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
     </script>
 </body>
 </html>

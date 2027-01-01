@@ -315,7 +315,7 @@
             document.getElementById('monthSignedDisplay').textContent = monthSigned;
             var totalSigned = 0;
             days.forEach(function(d) { if (d.is_signed) totalSigned++; });
-            document.getElementById('totalDaysDisplay').textContent = totalSigned;
+            document.getElementById('totalDaysDisplay').textContent = (data.total_days !== undefined ? data.total_days : totalSigned);
             for (var i = 0; i < firstDay; i++) {
                 var empty = document.createElement('div');
                 empty.className = 'calendar-day empty';
@@ -394,7 +394,14 @@
             var displayConsecutive = 0;
             if (dayIndex >= 0) {
                 displayTotal = dayIndex + 1;
-                displayConsecutive = dayIndex + 1;
+                var totalDaysForStreak = (currentData && currentData.total_days !== undefined) ? currentData.total_days : 0;
+                var currentStreakDays = (currentData && currentData.consecutive_days !== undefined) ? currentData.consecutive_days : 0;
+                var streakStartIndex = totalDaysForStreak - currentStreakDays;
+                if (currentStreakDays > 0 && dayIndex >= streakStartIndex) {
+                    displayConsecutive = dayIndex - streakStartIndex + 1;
+                } else {
+                    displayConsecutive = 0;
+                }
                 var today = new Date();
                 var todayStr = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
                 if (day.date > todayStr) { isFuture = true; }

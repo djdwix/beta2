@@ -42,6 +42,7 @@ import email_service
 import atexit
 import functools
 import copy
+import itertools
 
 logging.basicConfig(
     level=logging.INFO,
@@ -99,66 +100,141 @@ if not GITHUB_REDIRECT_URI:
 log.info(f"Server base URL: {SERVER_BASE_URL}")
 log.info(f"GitHub OAuth redirect URI: {GITHUB_REDIRECT_URI}")
 
-def detect_server_base_url():
-    env_url = os.getenv('SITE_BASE_URL', '').strip()
-    if env_url:
-        return env_url.rstrip('/')
-    port = os.getenv('SITE_PORT', '3000')
-    scheme = os.getenv('SITE_SCHEME', 'https')
-    host = None
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.settimeout(2)
-        s.connect(('8.8.8.8', 80))
-        host = s.getsockname()[0]
-        s.close()
-    except Exception:
-        pass
-    if not host or host.startswith('127.'):
-        try:
-            host = socket.gethostbyname(socket.gethostname())
-        except Exception:
-            pass
-    if not host or host.startswith('127.'):
-        host = 'localhost'
-    return f'{scheme}://{host}:{port}'
-
-SERVER_BASE_URL = detect_server_base_url()
-log.info(f"Server base URL: {SERVER_BASE_URL}")
-
 email_service.SERVER_BASE_URL = SERVER_BASE_URL
 
-def call_cloudflare_ai(prompt, system_prompt=None, max_tokens=1024, temperature=0.3):
-    account_id = os.getenv('CLOUDFLARE_ACCOUNT_ID')
-    api_token = os.getenv('CLOUDFLARE_API_TOKEN')
-    if not account_id or not api_token:
+def _clean_ai_thinking_text(text):
+    if not isinstance(text, str) or not text.strip():
+        return text
+    original = text
+    patterns = [
+        r'<think>[\s\S]*?</think>',
+        r'<thinking>[\s\S]*?</thinking>',
+        r'<reasoning>[\s\S]*?</reasoning>',
+        r'<thought>[\s\S]*?</thought>',
+        r'<\|begin_of_thought\|>[\s\S]*?<\|end_of_thought\|>',
+        r'<\|thinking\|>[\s\S]*?<\|/thinking\|>',
+        r'【思考】[\s\S]*?(?=【回答】|【最终回答】|$)',
+        r'【推理】[\s\S]*?(?=【回答】|【最终回答】|$)',
+        r'思考过程[：:][\s\S]*?(?=最终回答[：:]|答案[：:]|$)',
+        r'推理过程[：:][\s\S]*?(?=最终回答[：:]|答案[：:]|$)',
+        r'草稿[：:][\s\S]*?(?=最终回答[：:]|答案[：:]|$)',
+        r'(?:^|\n)\s*(?:Thinking|Reasoning|Draft)\s*[:：][\s\S]*?(?=(?:\n\s*(?:Answer|Final|Response|结论|回答)[:：])|$)',
+    ]
+    for pat in patterns:
+        text = re.sub(pat, '', text, flags=re.IGNORECASE)
+    separators = [
+        r'【最终回答】\s*',
+        r'【回答】\s*',
+        r'最终回答[：:]\s*',
+        r'答案[：:]\s*',
+        r'(?:^|\n)\s*(?:Final\s*Answer|Answer|Response)\s*[:：]\s*',
+    ]
+    for sep in separators:
+        m = re.search(sep, text, flags=re.IGNORECASE)
+        if m:
+            text = text[m.end():]
+            break
+    text = re.sub(r'\n{3,}', '\n\n', text)
+    text = text.strip()
+    if not text and original.strip():
+        cleaned = re.sub(r'<[^>]+>', '', original)
+        cleaned = re.sub(r'\n{3,}', '\n\n', cleaned).strip()
+        return cleaned if cleaned else original.strip()
+    return text
+
+
+def _extract_cloudflare_text(data):
+    if not isinstance(data, dict):
         return None
+    result = data.get("result")
+    if not isinstance(result, dict):
+        return None
+    candidates = []
+    choices = result.get("choices")
+    if isinstance(choices, list) and choices:
+        first = choices[0]
+        if isinstance(first, dict):
+            message = first.get("message")
+            if isinstance(message, dict):
+                content = message.get("content")
+                if isinstance(content, str) and content.strip():
+                    candidates.append(content)
+                for key in ("text", "output"):
+                    val = message.get(key)
+                    if isinstance(val, str) and val.strip():
+                        candidates.append(val)
+            for key in ("text", "content", "output"):
+                val = first.get(key)
+                if isinstance(val, str) and val.strip():
+                    candidates.append(val)
+    for key in ("response", "text", "output", "result"):
+        val = result.get(key)
+        if isinstance(val, str) and val.strip():
+            candidates.append(val)
+        elif isinstance(val, dict):
+            for sub in ("content", "text", "response"):
+                nested = val.get(sub)
+                if isinstance(nested, str) and nested.strip():
+                    candidates.append(nested)
+    for raw in candidates:
+        cleaned = _clean_ai_thinking_text(raw)
+        if cleaned and cleaned.strip():
+            return cleaned.strip()
+    return None
+
+
+def call_cloudflare_ai(prompt, system_prompt=None, max_tokens=1024, temperature=0.3):
+    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
+    api_token = os.getenv("CLOUDFLARE_API_TOKEN")
+    if not account_id or not api_token:
+        log.error("Cloudflare AI credentials missing: set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN")
+        return None
+    anti_think = (
+        "严格禁止输出任何思考过程、推理草稿、中间步骤或标签（如 think、thinking、reasoning、思考过程、草稿）。"
+        "只输出最终可直接展示给用户的简洁中文答案，不要解释你是如何得到答案的。"
+    )
     messages = []
     if system_prompt:
-        messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "system", "content": system_prompt.strip() + "\n" + anti_think})
+    else:
+        messages.append({"role": "system", "content": anti_think})
     messages.append({"role": "user", "content": prompt})
+    payload = {
+        "messages": messages,
+        "max_completion_tokens": max_tokens,
+        "temperature": temperature,
+    }
     try:
         resp = requests.post(
-            f'https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/@cf/qwen/qwen3-30b-a3b-fp8',
+            f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/@cf/zai-org/glm-4.7-flash",
             headers={
-                'Authorization': f'Bearer {api_token}',
-                'Content-Type': 'application/json'
+                "Authorization": f"Bearer {api_token}",
+                "Content-Type": "application/json",
             },
-            json={
-                'messages': messages,
-                'max_tokens': max_tokens,
-                'temperature': temperature
-            },
-            timeout=30
+            json=payload,
+            timeout=60,
         )
-        if resp.status_code == 200:
-            data = resp.json()
-            if data.get('success') and data.get('result', {}).get('response'):
-                return data['result']['response']
-        log.warning(f"Cloudflare AI error: {resp.status_code} {resp.text[:200]}")
+        if resp.status_code != 200:
+            log.warning("Cloudflare AI HTTP %s: %s", resp.status_code, resp.text[:500])
+            return None
+        data = resp.json()
+        if not data.get("success"):
+            errors = data.get("errors") or data.get("messages")
+            log.warning("Cloudflare AI returned failure: %s", errors)
+            return None
+        text = _extract_cloudflare_text(data)
+        if text is not None:
+            return _clean_ai_thinking_text(text)
+        log.warning("Cloudflare AI unrecognized response structure: %s", str(data)[:500])
+        return None
+    except requests.exceptions.Timeout:
+        log.error("Cloudflare AI request timeout (60s)")
+        return None
+    except requests.exceptions.RequestException as e:
+        log.error("Cloudflare AI network error: %s", e)
         return None
     except Exception as e:
-        log.error(f"Cloudflare AI exception: {e}")
+        log.error("Cloudflare AI unexpected error: %s", e)
         return None
 
 
@@ -180,10 +256,11 @@ def ai_extract_knowledge(query, matched_topics):
 2. 如果多个条目都有相关内容，合并成一个清晰的回答。
 3. 用简洁的中文，可以分点，但不要冗长。
 4. 如果条目内容与问题无关，直接说"未找到相关说明"。
+5. 不要输出思考过程或草稿，只输出最终答案。
 """
     return call_cloudflare_ai(
         prompt,
-        system_prompt="你是虚拟手机号生成器的智能客服助手，擅长从知识库中精准提取用户需要的信息。",
+        system_prompt="你是虚拟手机号生成器的智能客服助手，擅长从知识库中精准提取用户需要的信息。只输出最终答案，禁止输出思考过程。",
         max_tokens=800,
         temperature=0.2
     )
@@ -195,13 +272,16 @@ def ai_answer_fallback(query):
 请用简洁的中文回答。如果你不确定答案，请引导用户：
 - 输入「搜索+内容」进行网页搜索
 - 或者通过意见反馈联系管理员
+
+不要输出思考过程或草稿，只输出最终答案。
 """
     return call_cloudflare_ai(
         prompt,
-        system_prompt="你是虚拟手机号生成器的智能客服助手，回答简洁、准确，不编造不存在的功能。",
+        system_prompt="你是虚拟手机号生成器的智能客服助手，回答简洁、准确，不编造不存在的功能。只输出最终答案，禁止输出思考过程。",
         max_tokens=600,
         temperature=0.3
     )
+
 
 def ai_summarize_knowledge(query, matched_topics):
     if not matched_topics:
@@ -220,50 +300,57 @@ def ai_summarize_knowledge(query, matched_topics):
 1. 用 2-4 个要点概括，不要逐条复述原文。
 2. 如果多条内容有重叠，合并去重。
 3. 最后用一句话总结核心结论。
+4. 不要输出思考过程或草稿，只输出最终答案。
 """
     return call_cloudflare_ai(
         prompt,
-        system_prompt="你是信息整理助手，擅长把分散的内容汇总成结构化摘要。",
+        system_prompt="你是信息整理助手，擅长把分散的内容汇总成结构化摘要。只输出最终答案，禁止输出思考过程。",
         max_tokens=800,
         temperature=0.2
     )
 
+
 def extract_main_text(html_text):
     if not html_text:
-        return ''
+        return ""
     try:
         doc = Document(html_text)
-        clean_html = doc.summary()
-        soup = BeautifulSoup(clean_html, 'lxml')
-        text = soup.get_text(separator=' ')
-        text = re.sub(r'\s+', ' ', text).strip()
+        text = doc.summary_text()
+        text = re.sub(r"\s+", " ", text).strip()
         if len(text) >= 30:
             return text
     except Exception:
         pass
     try:
-        soup = BeautifulSoup(html_text, 'lxml')
-        for tag in soup(['script', 'style', 'nav', 'header', 'footer', 'aside', 'form', 'iframe']):
+        soup = BeautifulSoup(html_text, "lxml")
+        for tag in soup(["script", "style", "nav", "header", "footer", "aside", "form", "iframe"]):
             tag.decompose()
-        text = soup.get_text(separator=' ')
-        text = re.sub(r'\s+', ' ', text).strip()
+        text = soup.get_text(separator=" ", strip=True)
+        text = re.sub(r"\s+", " ", text).strip()
         return text
     except Exception:
-        return ''
+        return ""
+
 
 def _fetch_page_text(url):
     try:
         headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Accept': 'text/html,application/xhtml+xml',
-            'Accept-Language': 'zh-CN,zh;q=0.9'
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/124.0.0.0 Safari/537.36"
+            ),
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+            "Referer": "https://www.google.com/",
         }
-        resp = requests.get(url, headers=headers, timeout=6)
+        resp = requests.get(url, headers=headers, timeout=(4, 8))
         if resp.status_code == 200:
             return extract_main_text(resp.text)
     except Exception:
         pass
-    return ''
+    return ""
+
 
 def ai_summarize_web(query, search_results):
     if not search_results:
@@ -271,9 +358,9 @@ def ai_summarize_web(query, search_results):
 
     candidates = []
     for idx, r in enumerate(search_results[:5], 1):
-        url = r.get('url', '')
-        title = r.get('title', '')
-        desc = r.get('description', '')
+        url = r.get("url", "")
+        title = r.get("title", "")
+        desc = r.get("description", "")
         if not url:
             continue
         candidates.append((idx, url, title, desc))
@@ -288,14 +375,14 @@ def ai_summarize_web(query, search_results):
         futures = {pool.submit(_fetch_page_text, c[1]): c for c in candidates}
         for fut, (idx, url, title, desc) in futures.items():
             try:
-                page_text = fut.result(timeout=8)
+                page_text = fut.result(timeout=12)
             except Exception:
-                page_text = ''
+                page_text = ""
             if not page_text:
                 page_text = desc or title
             if not page_text:
                 continue
-            sources_map[str(idx)] = {'title': title, 'url': url}
+            sources_map[str(idx)] = {"title": title, "url": url}
             contents.append(f"【来源{idx}：{title}】\n{page_text[:2000]}")
 
     if not contents:
@@ -315,11 +402,12 @@ def ai_summarize_web(query, search_results):
 3. 若多条内容冲突，指出分歧。
 4. 最后用一句话总结。
 5. 即使内容不完整，也基于已有信息给出尽可能有用的汇总，不要回答"未找到相关说明"。
+6. 不要输出思考过程或草稿，只输出最终答案。
 """
 
     answer = call_cloudflare_ai(
         prompt,
-        system_prompt="你是信息整理助手，擅长从多个网页中提炼关键信息并过滤噪音。即使信息有限也要给出有价值的汇总。",
+        system_prompt="你是信息整理助手，擅长从多个网页中提炼关键信息并过滤噪音。即使信息有限也要给出有价值的汇总。只输出最终答案，禁止输出思考过程。",
         max_tokens=900,
         temperature=0.3
     )
@@ -327,7 +415,7 @@ def ai_summarize_web(query, search_results):
     if not answer:
         return None
 
-    if '未找到相关说明' in answer or '没有找到' in answer or '无法找到' in answer:
+    if "未找到相关说明" in answer or "没有找到" in answer or "无法找到" in answer:
         return None
 
     for idx_str, source in sources_map.items():
@@ -342,9 +430,9 @@ def build_fallback_search_answer(query, search_results):
         return None
     lines = [f"关于「{query}」的搜索结果：", ""]
     for idx, r in enumerate(search_results[:6], 1):
-        title = r.get('title', '').strip()
-        url = r.get('url', '').strip()
-        desc = r.get('description', '').strip()
+        title = r.get("title", "").strip()
+        url = r.get("url", "").strip()
+        desc = r.get("description", "").strip()
         if not title or not url:
             continue
         lines.append(f"{idx}. [{title}]({url})")
@@ -382,7 +470,8 @@ RATE_LIMITS = {
     'mail_claim': '10 per minute',
     'pool_claim': '2 per minute',
     'admin_login': '18 per minute',
-    'pay_password_reset': '3 per minute'
+    'pay_password_reset': '3 per minute',
+    'scratch_verify': '30 per minute'
 }
 
 LOCK_TIMEOUT = 15
@@ -499,6 +588,7 @@ MAKEUP_CODES_FILE = os.path.join(DATA_DIR, 'makeup_codes.enc')
 GAMBLERS_CODES_FILE = os.path.join(DATA_DIR, 'gamblers_codes.enc')
 BOX_CODES_FILE = os.path.join(DATA_DIR, 'box_codes.enc')
 PREMIUM_BOOST_CODES_FILE = os.path.join(DATA_DIR, 'premium_boost_codes.enc')
+SCRATCH_CODES_FILE = os.path.join(DATA_DIR, 'scratch_codes.enc')
 USER_BOOSTS_FILE = os.path.join(DATA_DIR, 'user_boosts.enc')
 IDENTITY_VERIFICATIONS_FILE = os.path.join(DATA_DIR, 'identity_verifications.enc')
 RESTRICTED_USERS_FILE = os.path.join(DATA_DIR, 'restricted_users.enc')
@@ -830,7 +920,23 @@ def get_price_multiplier(username):
     else:
         return 1.00
 
-def get_final_price(original_price, username):
+WELFARE_DISCOUNT_RATE = 0.6
+
+def is_welfare_period():
+    now = datetime.now()
+    return now.hour == 0 or (now.hour == 1 and now.minute < 30)
+
+def get_welfare_end_timestamp():
+    now = datetime.now()
+    if is_welfare_period():
+        end = now.replace(hour=1, minute=30, second=0, microsecond=0)
+    else:
+        end = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    return int(end.timestamp() * 1000)
+
+def get_final_price(original_price, username, apply_welfare=True):
+    if apply_welfare and is_welfare_period():
+        return round(original_price * WELFARE_DISCOUNT_RATE, 2)
     if is_new_user(username):
         discounted_price = round(original_price * 0.8, 2)
     else:
@@ -839,20 +945,28 @@ def get_final_price(original_price, username):
     final_price = round(discounted_price * multiplier, 2)
     return final_price
 
-def get_price_info(original_price, username):
+def get_price_info(original_price, username, apply_welfare=True):
     is_new = is_new_user(username)
     effective_points = get_user_effective_points(username)
     multiplier = get_price_multiplier(username)
-    if is_new:
-        discounted_price = round(original_price * 0.8, 2)
+    welfare = bool(apply_welfare and is_welfare_period())
+    if welfare:
+        discounted_price = round(original_price * WELFARE_DISCOUNT_RATE, 2)
         discount_amount = round(original_price - discounted_price, 2)
-        discount_type = 'new_user'
+        discount_type = 'welfare'
+        final_price = discounted_price
+        multiplier_amount = 0
     else:
-        discounted_price = original_price
-        discount_amount = 0
-        discount_type = 'none'
-    final_price = round(discounted_price * multiplier, 2)
-    multiplier_amount = round(final_price - discounted_price, 2)
+        if is_new:
+            discounted_price = round(original_price * 0.8, 2)
+            discount_amount = round(original_price - discounted_price, 2)
+            discount_type = 'new_user'
+        else:
+            discounted_price = original_price
+            discount_amount = 0
+            discount_type = 'none'
+        final_price = round(discounted_price * multiplier, 2)
+        multiplier_amount = round(final_price - discounted_price, 2)
     return {
         'original_price': original_price,
         'discounted_price': discounted_price,
@@ -862,7 +976,9 @@ def get_price_info(original_price, username):
         'multiplier_amount': multiplier_amount,
         'final_price': final_price,
         'effective_points': effective_points,
-        'is_new_user': is_new
+        'is_new_user': is_new,
+        'welfare_active': welfare,
+        'welfare_discount': WELFARE_DISCOUNT_RATE if welfare else 1.0
     }
 
 def load_id_cards_used():
@@ -983,6 +1099,7 @@ makeup_codes = load_data(MAKEUP_CODES_FILE, {})
 gamblers_codes = load_data(GAMBLERS_CODES_FILE, {})
 box_codes = load_data(BOX_CODES_FILE, {})
 premium_boost_codes = load_data(PREMIUM_BOOST_CODES_FILE, {})
+scratch_codes = load_data(SCRATCH_CODES_FILE, {})
 user_boosts = load_data(USER_BOOSTS_FILE, {})
 identity_verifications = load_data(IDENTITY_VERIFICATIONS_FILE, {})
 restricted_users = load_data(RESTRICTED_USERS_FILE, {})
@@ -1006,6 +1123,10 @@ fund_history = load_data(FUND_HISTORY_FILE, {})
 nav_data = load_data(NAV_DATA_FILE, {})
 nav_holdings = load_data(NAV_HOLDINGS_FILE, {})
 nav_history = load_data(NAV_HISTORY_FILE, {})
+nav_lock = threading.RLock()
+_nav_engine_lock = threading.Lock()
+_nav_engine_started = False
+_nav_engine_stop = threading.Event()
 activities = load_data(ACTIVITIES_FILE, {})
 user_activity_records = load_data(USER_ACTIVITY_RECORDS_FILE, {})
 email_push_records = load_data(EMAIL_PUSH_RECORDS_FILE, {})
@@ -1019,6 +1140,13 @@ log_download_tickets = {}
 attendance_tokens = load_data(ATTENDANCE_TOKEN_STORAGE_FILE, {})
 attendance_network_lock = load_data(ATTENDANCE_NETWORK_LOCK_FILE, {})
 pay_password_reset_tokens = load_data(PAY_PASSWORD_RESET_FILE, {})
+ACCOUNT_MIGRATIONS_FILE = os.path.join(DATA_DIR, 'account_migrations.enc')
+account_migrations = load_data(ACCOUNT_MIGRATIONS_FILE, {})
+ACCOUNT_MIGRATION_QQ_FILE = os.path.join(DATA_DIR, 'account_migration_qq.enc')
+account_migration_qq_history = load_data(ACCOUNT_MIGRATION_QQ_FILE, {})
+account_migration_lock = threading.RLock()
+ACCOUNT_MIGRATION_TTL = 1800
+
 
 analytics_cache.pop('server_auctions', None)
 analytics_cache.pop('last_auto_auction_time', None)
@@ -1033,6 +1161,7 @@ FILE_MODIFICATION_TIMES['makeup'] = get_file_mtime(MAKEUP_CODES_FILE)
 FILE_MODIFICATION_TIMES['gamblers'] = get_file_mtime(GAMBLERS_CODES_FILE)
 FILE_MODIFICATION_TIMES['box'] = get_file_mtime(BOX_CODES_FILE)
 FILE_MODIFICATION_TIMES['premium_boost'] = get_file_mtime(PREMIUM_BOOST_CODES_FILE)
+FILE_MODIFICATION_TIMES['scratch'] = get_file_mtime(SCRATCH_CODES_FILE)
 FILE_MODIFICATION_TIMES['user_boost'] = get_file_mtime(USER_BOOSTS_FILE)
 FILE_MODIFICATION_TIMES['identity'] = get_file_mtime(IDENTITY_VERIFICATIONS_FILE)
 FILE_MODIFICATION_TIMES['restricted'] = get_file_mtime(RESTRICTED_USERS_FILE)
@@ -1070,6 +1199,9 @@ def save_users():
     except Exception:
         pass
 
+def save_account_migration_qq_history():
+    mark_dirty(ACCOUNT_MIGRATION_QQ_FILE)
+
 def save_phone_records():
     mark_dirty(PHONE_RECORDS_FILE)
 
@@ -1099,6 +1231,9 @@ def save_box_codes():
 
 def save_premium_boost_codes():
     mark_dirty(PREMIUM_BOOST_CODES_FILE)
+
+def save_scratch_codes():
+    mark_dirty(SCRATCH_CODES_FILE)
 
 def save_user_boosts():
     mark_dirty(USER_BOOSTS_FILE)
@@ -1281,8 +1416,18 @@ user_rate_refresh = {}
 FUND_MIN_RATE = 0.0058
 FUND_MAX_RATE = 0.8752
 
-NAV_MIN = 0.0018
-NAV_MAX = 0.5768
+NAV_MIN_RANGE = 50.0
+NAV_MAX_RANGE = 300.0
+NAV_MAX_DAILY_SPAN = 25.0
+NAV_UPDATE_INTERVAL = 120
+NAV_LIQUIDATION_LOSS_RATIO = 0.65
+NAV_EVENT_CHANCE = 0.35
+NAV_MAX_HISTORY_DAYS = 30
+NAV_EVENT_TYPES = (
+    {'type': 'positive', 'label': '利好', 'effect': '下一次净值更新必上涨'},
+    {'type': 'spread', 'label': '利差', 'effect': '下一次净值更新必下降'},
+    {'type': 'crash', 'label': '利空', 'effect': '下一次净值更新必下至当日最低价'},
+)
 
 GATEWAY_STOCK_DAILY = {
     'hour': 600,
@@ -1308,6 +1453,32 @@ REFUND_EMAIL_THRESHOLD = 100
 
 _music_status_cache = {'ts': 0, 'ok': False}
 _MUSIC_STATUS_TTL = 30
+
+_MUSIC_SOURCE_ALIASES = {
+    'tencent': 'qq',
+    'qqmusic': 'qq',
+    'baidu': 'qianqian',
+    'neteasecloud': 'netease',
+}
+_MUSIC_SUPPORTED_SOURCES = {
+    'netease', 'qq', 'kugou', 'kuwo', 'migu', 'qianqian', 'joox',
+    'bilibili', 'soda', 'apple', 'spotify', 'fivesing', 'jamendo',
+}
+
+
+def _music_source(value, default='netease'):
+    src = (value or '').strip().lower()
+    src = _MUSIC_SOURCE_ALIASES.get(src, src)
+    return src if src in _MUSIC_SUPPORTED_SOURCES else default
+
+
+def _music_song_params():
+    params = {}
+    for key in ('name', 'artist', 'album', 'duration', 'quality', 'extra'):
+        value = request.args.get(key, '').strip()
+        if value:
+            params[key] = value
+    return params
 
 MAX_LOG_FILE_SIZE = 10 * 1024 * 1024
 MAX_LOG_ENTRIES_PER_IP = 300
@@ -1572,6 +1743,30 @@ def fund_deposit(username, amount):
     save_fund_history()
     return {'balance': fund_data[username]['balance']}, None
 
+def credit_scratch_prize(username, amount, code):
+    if amount <= 0:
+        return get_user_fund_balance(username)
+    if username not in fund_data:
+        fund_data[username] = {
+            'balance': 0,
+            'total_interest': 0,
+            'today_interest': {},
+            'last_interest_date': ''
+        }
+    fund_data[username]['balance'] = round(fund_data[username].get('balance', 0) + amount, 2)
+    save_fund_data()
+    record_id = f"fund_scratch_{int(time.time()*1000)}_{random.randint(1000,9999)}"
+    fund_history[record_id] = {
+        'id': record_id,
+        'username': username,
+        'type': 'scratch_prize',
+        'amount': round(amount, 2),
+        'code': code,
+        'timestamp': int(time.time() * 1000)
+    }
+    save_fund_history()
+    return fund_data[username]['balance']
+
 def fund_withdraw(username, amount):
     if amount <= 0:
         return None, '提取金额必须大于0'
@@ -1712,7 +1907,8 @@ def mask_id_number(id_number):
 def _existing_codes_set():
     return (set(point_codes.keys()) | set(premium_point_codes.keys()) |
             set(special_point_codes.keys()) | set(makeup_codes.keys()) |
-            set(gamblers_codes.keys()) | set(box_codes.keys()))
+            set(gamblers_codes.keys()) | set(box_codes.keys()) |
+            set(premium_boost_codes.keys()) | set(scratch_codes.keys()))
 
 def _generate_code():
     chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
@@ -1757,6 +1953,175 @@ def generate_box_code():
 def generate_premium_boost_code():
     return _generate_code()
 
+def generate_scratch_code():
+    return _generate_code()
+
+SCRATCH_CELL_COUNT = 20
+SCRATCH_MAX_PRIZE = 88888
+SCRATCH_PRICE = 888
+# 开奖算法参数：中奖格数分布与单格奖金权重。开奖与概率公示共用这一份数据源。
+SCRATCH_WIN_COUNT_TABLE = (
+    (0, 0.50),
+    (1, 0.32),
+    (2, 0.13),
+    (3, 0.04),
+    (4, 0.01),
+)
+SCRATCH_PRIZE_TABLE = (
+    (8, 42), (18, 26), (88, 15), (188, 9), (888, 5),
+    (1888, 2.2), (8888, 0.6), (18888, 0.15), (88888, 0.05)
+)
+SCRATCH_BACK_TABLE = (
+    (8, 34), (18, 30), (88, 20), (188, 10), (888, 4),
+    (1888, 1.6), (8888, 0.3), (18888, 0.1)
+)
+# 概率公示使用的总奖金档位（互不重叠，合计 100%）
+SCRATCH_PAYOUT_BANDS = (
+    (88888, 88888),
+    (18888, 88887),
+    (8888, 18887),
+    (1888, 8887),
+    (888, 1887),
+    (188, 887),
+    (88, 187),
+    (18, 87),
+    (8, 17),
+    (0, 0),
+)
+scratch_lock = threading.Lock()
+
+def _scratch_weighted_pick(rng, pairs):
+    total = sum(weight for _, weight in pairs)
+    roll = rng.random() * total
+    upto = 0
+    for value, weight in pairs:
+        upto += weight
+        if roll <= upto:
+            return value
+    return pairs[-1][0]
+
+def _scratch_settle_prizes(prizes):
+    """按实际开奖逻辑结算中奖格奖金：超过封顶时按比例缩放并削减溢出。"""
+    values = [int(p) for p in prizes]
+    total = sum(values)
+    if total > SCRATCH_MAX_PRIZE:
+        scale = SCRATCH_MAX_PRIZE / total
+        values = [max(8, int(round(v * scale))) for v in values]
+        overflow = sum(values) - SCRATCH_MAX_PRIZE
+        while overflow > 0:
+            top = max(range(len(values)), key=lambda i: values[i])
+            reducible = min(overflow, max(0, values[top] - 8))
+            if reducible <= 0:
+                break
+            values[top] -= reducible
+            overflow -= reducible
+    return values
+
+def build_scratch_ticket(code):
+    seed_material = f"{SECRET_KEY}:scratch-ticket:{code}".encode('utf-8')
+    seed = int(hashlib.sha256(seed_material).hexdigest()[:16], 16)
+    rng = random.Random(seed)
+    winning_number = f"{rng.randint(0, 999):03d}"
+    win_roll = rng.random()
+    win_count = SCRATCH_WIN_COUNT_TABLE[-1][0]
+    cumulative = 0.0
+    for count, chance in SCRATCH_WIN_COUNT_TABLE:
+        cumulative += chance
+        if win_roll < cumulative:
+            win_count = count
+            break
+    order = list(range(SCRATCH_CELL_COUNT))
+    rng.shuffle(order)
+    winning_cells = set(order[:win_count])
+    cells = []
+    for index in range(SCRATCH_CELL_COUNT):
+        if index in winning_cells:
+            number = winning_number
+            prize = _scratch_weighted_pick(rng, SCRATCH_PRIZE_TABLE)
+        else:
+            number = f"{rng.randint(0, 999):03d}"
+            while number == winning_number:
+                number = f"{rng.randint(0, 999):03d}"
+            prize = _scratch_weighted_pick(rng, SCRATCH_BACK_TABLE)
+        cells.append({'index': index, 'number': number, 'prize': prize})
+    winning_cell_refs = [cell for cell in cells if cell['number'] == winning_number]
+    settled = _scratch_settle_prizes([cell['prize'] for cell in winning_cell_refs])
+    for cell, prize in zip(winning_cell_refs, settled):
+        cell['prize'] = prize
+    total_prize = sum(settled)
+    return {
+        'code': code,
+        'winningNumber': winning_number,
+        'cells': cells,
+        'totalPrize': total_prize,
+        'maxPrize': SCRATCH_MAX_PRIZE
+    }
+
+_scratch_odds_cache = None
+
+def build_scratch_odds():
+    """按真实开奖参数精确枚举所有可能结果，得到单张总奖金分布。"""
+    global _scratch_odds_cache
+    if _scratch_odds_cache is not None:
+        return _scratch_odds_cache
+    prize_values = [value for value, _ in SCRATCH_PRIZE_TABLE]
+    weights = [float(weight) for _, weight in SCRATCH_PRIZE_TABLE]
+    weight_total = sum(weights)
+    pick_probs = [weight / weight_total for weight in weights]
+    payout_distribution = {}
+    for win_count, chance in SCRATCH_WIN_COUNT_TABLE:
+        if win_count == 0:
+            payout_distribution[0] = payout_distribution.get(0, 0.0) + chance
+            continue
+        for combo in itertools.product(range(len(prize_values)), repeat=win_count):
+            probability = chance
+            prizes = []
+            for idx in combo:
+                probability *= pick_probs[idx]
+                prizes.append(prize_values[idx])
+            total = sum(_scratch_settle_prizes(prizes))
+            payout_distribution[total] = payout_distribution.get(total, 0.0) + probability
+    win_probability = sum(p for amount, p in payout_distribution.items() if amount > 0)
+    expected_payout = sum(amount * p for amount, p in payout_distribution.items())
+    bands = []
+    for low, high in SCRATCH_PAYOUT_BANDS:
+        probability = sum(p for amount, p in payout_distribution.items() if low <= amount <= high)
+        if low == high:
+            label = f"{low:,}"
+        else:
+            label = f"{low:,} – {high:,}"
+        bands.append({
+            'min': low,
+            'max': high,
+            'label': label,
+            'probability': round(probability, 10)
+        })
+    _scratch_odds_cache = {
+        'success': True,
+        'price': SCRATCH_PRICE,
+        'maxPrize': SCRATCH_MAX_PRIZE,
+        'cellCount': SCRATCH_CELL_COUNT,
+        'winProbability': round(win_probability, 10),
+        'loseProbability': round(payout_distribution.get(0, 0.0), 10),
+        'expectedPayout': round(expected_payout, 2),
+        'bands': bands
+    }
+    return _scratch_odds_cache
+
+def _scratch_serial_for(code):
+    material = f"{SECRET_KEY}:scratch-serial:{code}".encode('utf-8')
+    digest = hashlib.sha256(material).hexdigest()
+    return str(int(digest[:16], 16) % 1000000000000).zfill(12)
+
+def _scratch_issue_for(entry):
+    created = entry.get('createdAt')
+    try:
+        stamp = int(created) / 1000.0
+    except (TypeError, ValueError):
+        stamp = time.time()
+    moment = datetime.fromtimestamp(stamp)
+    return f"{moment.year}-{moment.timetuple().tm_yday:03d}"
+
 def generate_feedback_id():
     timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
     random_part = ''.join(random.choice('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') for _ in range(6))
@@ -1799,8 +2164,8 @@ def is_new_user(username):
     except Exception:
         return False
 
-def get_discounted_price(original_price, username):
-    return get_final_price(original_price, username)
+def get_discounted_price(original_price, username, apply_welfare=True):
+    return get_final_price(original_price, username, apply_welfare=apply_welfare)
 
 def is_bonus_period():
     now = datetime.now()
@@ -2303,7 +2668,8 @@ def check_and_award_attendance_rewards(username):
                 'point_code': '普通积分卡密',
                 'special_point_code': '特殊积分卡密',
                 'makeup_code': '补签卡',
-                'gamblers_code': '赌神积分卡密'
+                'gamblers_code': '赌神积分卡密',
+                'scratch_code': '刮刮乐'
             }
             all_codes = []
             desc_lines = []
@@ -3347,6 +3713,14 @@ def cleanup_all_expired_data():
         del premium_boost_codes[code]
     if premium_boost_codes_to_remove:
         save_premium_boost_codes()
+    scratch_codes_to_remove = []
+    for code, data in scratch_codes.items():
+        if data.get('recycled', False):
+            scratch_codes_to_remove.append(code)
+    for code in scratch_codes_to_remove:
+        del scratch_codes[code]
+    if scratch_codes_to_remove:
+        save_scratch_codes()
     current_time_sec = int(time.time())
     boosts_to_remove = []
     for username, boost_data in user_boosts.items():
@@ -3963,12 +4337,20 @@ def calc_refund_amount(order, username):
     product_type = order.get('product_type', '')
     delivered_codes = order.get('delivered_codes', [])
     payment_method = order.get('payment_method', 'points')
-    final_price = order.get('final_price', order.get('product_price', 0))
+    final_price = order.get('final_price')
+    if final_price is None or final_price == '':
+        final_price = order.get('product_price', 0)
+    try:
+        final_price = round(float(final_price), 2)
+    except (TypeError, ValueError):
+        final_price = 0
     points_price = final_price
     refund_amount = 0
     refund_points = 0
     reason = ''
     detail = ''
+    if product_type == 'scratch':
+        return 0, 0, '刮刮乐商品一经购买不可退款', ''
     if product_type in ['point', 'premium_point', 'special_point', 'makeup', 'gamblers', 'box', 'premium_boost']:
         if not delivered_codes:
             refund_amount = final_price
@@ -4160,7 +4542,8 @@ def _do_refund(username, order_id, refund_points, refund_amount, reason):
                 'makeup': (makeup_codes, save_makeup_codes),
                 'gamblers': (gamblers_codes, save_gamblers_codes),
                 'box': (box_codes, save_box_codes),
-                'premium_boost': (premium_boost_codes, save_premium_boost_codes)
+                'premium_boost': (premium_boost_codes, save_premium_boost_codes),
+                'scratch': (scratch_codes, save_scratch_codes)
             }
             if product_type in code_type_map:
                 codes, save_func = code_type_map[product_type]
@@ -4582,6 +4965,9 @@ def get_user_owned_code_count(username):
     for code, data in premium_boost_codes.items():
         if data.get('username') == username and not data.get('used', False) and not data.get('recycled', False):
             count += 1
+    for code, data in scratch_codes.items():
+        if data.get('username') == username and not data.get('used', False) and not data.get('recycled', False):
+            count += 1
     return count
 
 def check_user_code_limit(username):
@@ -4604,6 +4990,7 @@ def generate_order_id(product_type):
         'gamblers': 'GBS',
         'box': 'BOX',
         'premium_boost': 'PBO',
+        'scratch': 'SCR',
         'gateway': 'GTW'
     }
     prefix = prefix_map.get(product_type, 'ORD')
@@ -4637,7 +5024,8 @@ def get_product_type_label(product_id):
         'makeup_code': '补签卡',
         'gamblers_code': '赌神积分卡',
         'box_code': '盲盒卡',
-        'premium_boost_code': '高级加成卡'
+        'premium_boost_code': '高级加成卡',
+        'scratch_code': '刮刮乐'
     }
     return type_map.get(product_id, product_id)
 
@@ -4866,37 +5254,295 @@ def check_expired_restrictions():
     if modified:
         save_restricted_users()
 
-def get_current_nav():
-    today = datetime.now().strftime('%Y-%m-%d')
-    nav_entry = nav_data.get(today)
-    if nav_entry:
-        return nav_entry.get('nav', 0.0018)
-    return generate_new_nav()
+def _nav_today_str():
+    return datetime.now().strftime('%Y-%m-%d')
 
-def generate_new_nav():
-    today = datetime.now().strftime('%Y-%m-%d')
-    seed_bytes = today.encode() + b'nav_salt_2024'
-    seed_hash = hashlib.md5(seed_bytes).hexdigest()
-    seed_int = int(seed_hash[:8], 16)
-    random.seed(seed_int)
-    nav = round(random.uniform(NAV_MIN, NAV_MAX), 4)
-    random.seed()
-    yesterday = (datetime.now() - timedelta(days=1)).strftime('%Y-%m-%d')
-    yesterday_nav = nav_data.get(yesterday, {}).get('nav', None)
-    if yesterday_nav is not None:
-        change_percent = abs(nav - yesterday_nav) / yesterday_nav if yesterday_nav > 0 else 0
-        if change_percent > 0.15:
-            if nav > yesterday_nav:
-                nav = round(yesterday_nav * 1.15, 4)
-            else:
-                nav = round(yesterday_nav * 0.85, 4)
-    nav_data[today] = {
-        'nav': nav,
+def _nav_midnight_ms(date_str):
+    return int(datetime.strptime(date_str, '%Y-%m-%d').timestamp() * 1000)
+
+def _next_nav_midnight_timestamp():
+    now = datetime.now()
+    next_day = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return next_day.timestamp()
+
+def _nav_cents(value):
+    return int(round(float(value) * 100))
+
+def _nav_value(cents):
+    return round(cents / 100.0, 2)
+
+def _is_valid_nav_day_state(state):
+    return (
+        isinstance(state, dict)
+        and state.get('version') == 2
+        and 'low' in state
+        and 'high' in state
+        and 'nav' in state
+        and 'points' in state
+    )
+
+def _prune_nav_data(today):
+    cutoff = (datetime.strptime(today, '%Y-%m-%d') - timedelta(days=NAV_MAX_HISTORY_DAYS)).strftime('%Y-%m-%d')
+    for date_key in list(nav_data.keys()):
+        if date_key < cutoff:
+            del nav_data[date_key]
+
+def _create_nav_day_state(today, now_ms):
+    prev_close = None
+    previous_dates = sorted([d for d in nav_data.keys() if d < today], reverse=True)
+    for previous_date in previous_dates:
+        previous_entry = nav_data.get(previous_date)
+        if isinstance(previous_entry, dict) and previous_entry.get('nav') is not None:
+            prev_close = round(float(previous_entry.get('nav')), 2)
+            break
+    min_cents = int(NAV_MIN_RANGE * 100)
+    max_cents = int(NAV_MAX_RANGE * 100)
+    max_span_cents = int(NAV_MAX_DAILY_SPAN * 100)
+    span_cents = random.randint(500, max_span_cents)
+    if prev_close is not None and NAV_MIN_RANGE <= prev_close <= NAV_MAX_RANGE:
+        base_cents = max(min_cents, min(max_cents, _nav_cents(prev_close)))
+        low_cents = random.randint(max(min_cents, base_cents - span_cents), min(base_cents, max_cents - span_cents))
+        high_cents = low_cents + span_cents
+        open_cents = max(low_cents, min(high_cents - 1, base_cents))
+    else:
+        low_cents = random.randint(min_cents, max_cents - 500)
+        span_cents = random.randint(500, min(span_cents, max_cents - low_cents))
+        high_cents = low_cents + span_cents
+        open_cents = random.randint(low_cents, high_cents - 1)
+    return {
+        'version': 2,
         'date': today,
-        'updated_at': int(time.time() * 1000)
+        'low': _nav_value(low_cents),
+        'high': _nav_value(high_cents),
+        'open': _nav_value(open_cents),
+        'nav': _nav_value(open_cents),
+        'prev_close': prev_close,
+        'updated_at': now_ms,
+        'next_update': now_ms + NAV_UPDATE_INTERVAL * 1000,
+        'points': [{'t': now_ms, 'nav': _nav_value(open_cents)}],
+        'pending_event': None,
+        'last_event': None,
+        'event_history': [],
+        'update_count': 0
     }
-    save_nav_data()
-    return nav
+
+def ensure_nav_day_state():
+    with nav_lock:
+        today = _nav_today_str()
+        state = nav_data.get(today)
+        if not _is_valid_nav_day_state(state):
+            now_ms = int(time.time() * 1000)
+            state = _create_nav_day_state(today, now_ms)
+            nav_data[today] = state
+            _prune_nav_data(today)
+            save_nav_data()
+            return state
+        changed = False
+        now_ms = int(time.time() * 1000)
+        if 'open' not in state:
+            state['open'] = state.get('nav', 50.0)
+            changed = True
+        if 'pending_event' not in state:
+            state['pending_event'] = None
+            changed = True
+        if 'last_event' not in state:
+            state['last_event'] = None
+            changed = True
+        if 'event_history' not in state:
+            state['event_history'] = []
+            changed = True
+        if 'update_count' not in state:
+            state['update_count'] = 0
+            changed = True
+        if 'points' not in state:
+            state['points'] = [{'t': state.get('updated_at', now_ms), 'nav': state.get('nav', 50.0)}]
+            changed = True
+        if 'next_update' not in state:
+            state['next_update'] = now_ms + NAV_UPDATE_INTERVAL * 1000
+            changed = True
+        if changed:
+            save_nav_data()
+        return state
+
+def get_current_nav():
+    return ensure_nav_day_state().get('nav', 50.0)
+
+def _natural_nav_update_cents(current_cents, low_cents, high_cents):
+    max_cents = high_cents
+    if max_cents < low_cents:
+        max_cents = low_cents
+    current_cents = max(low_cents, min(max_cents, current_cents))
+    delta = random.randint(-150, 150)
+    if delta == 0:
+        delta = random.choice((-1, 1))
+    new_cents = current_cents + delta
+    if new_cents < low_cents:
+        new_cents = low_cents
+    if new_cents > max_cents:
+        new_cents = max_cents
+    return new_cents
+
+def _roll_nav_pending_event(now_ms):
+    if random.random() >= NAV_EVENT_CHANCE:
+        return None
+    template = random.choice(NAV_EVENT_TYPES)
+    return {
+        'type': template['type'],
+        'label': template['label'],
+        'effect': template['effect'],
+        'triggered_at': now_ms
+    }
+
+def _apply_pending_nav_event(event, current_cents, low_cents, high_cents):
+    event_type = event.get('type')
+    if event_type == 'positive':
+        if current_cents >= high_cents:
+            current_cents = high_cents - 1
+        if current_cents < high_cents:
+            return random.randint(current_cents + 1, high_cents)
+        return high_cents
+    if event_type == 'spread':
+        if current_cents <= low_cents:
+            current_cents = low_cents + 1
+        if current_cents > low_cents:
+            return random.randint(low_cents, current_cents - 1)
+        return low_cents
+    if event_type == 'crash':
+        return low_cents
+    return None
+
+def _prepare_nav_pending_event(state, event):
+    if not isinstance(event, dict):
+        return
+    low_cents = _nav_cents(state['low'])
+    high_cents = _nav_cents(state['high'])
+    current_cents = _nav_cents(state['nav'])
+    if event.get('type') == 'positive' and current_cents >= high_cents:
+        state['nav'] = _nav_value(max(low_cents, high_cents - 1))
+    elif event.get('type') == 'spread' and current_cents <= low_cents:
+        state['nav'] = _nav_value(min(high_cents, low_cents + 1))
+
+def check_nav_force_liquidation(current_nav, now_ms):
+    liquidated_count = 0
+    liquidated_principal = 0.0
+    modified = False
+    for username in list(nav_holdings.keys()):
+        holdings = nav_holdings.get(username, [])
+        remaining = []
+        user_changed = False
+        for holding in holdings:
+            shares = holding.get('shares', 0)
+            buy_nav = holding.get('buy_nav', 0)
+            if shares <= 0:
+                user_changed = True
+                continue
+            if buy_nav > 0 and (buy_nav - current_nav) / buy_nav > NAV_LIQUIDATION_LOSS_RATIO:
+                principal = round(shares * buy_nav, 4)
+                record_id = f"nav_{int(time.time()*1000)}_{random.randint(1000,999999)}"
+                nav_history[record_id] = {
+                    'id': record_id,
+                    'username': username,
+                    'type': 'force_liquidate',
+                    'shares': shares,
+                    'nav': current_nav,
+                    'buy_nav': buy_nav,
+                    'amount': 0,
+                    'profit': round(-principal, 4),
+                    'loss_amount': principal,
+                    'user_receive': 0,
+                    'reason': '亏损超过65%，触发强制平仓',
+                    'timestamp': now_ms
+                }
+                liquidated_count += 1
+                liquidated_principal += principal
+                user_changed = True
+                modified = True
+            else:
+                remaining.append(holding)
+        if user_changed:
+            if remaining:
+                nav_holdings[username] = remaining
+            else:
+                nav_holdings.pop(username, None)
+    if modified:
+        save_nav_holdings()
+        save_nav_history()
+    return {'count': liquidated_count, 'principal': round(liquidated_principal, 4)}
+
+def perform_nav_update():
+    with nav_lock:
+        state = ensure_nav_day_state()
+        now_ms = int(time.time() * 1000)
+        low_cents = _nav_cents(state['low'])
+        high_cents = _nav_cents(state['high'])
+        current_cents = max(low_cents, min(high_cents, _nav_cents(state['nav'])))
+        pending = state.get('pending_event')
+        applied_event = None
+        if isinstance(pending, dict) and pending.get('type'):
+            new_cents = _apply_pending_nav_event(pending, current_cents, low_cents, high_cents)
+            if new_cents is None:
+                new_cents = _natural_nav_update_cents(current_cents, low_cents, high_cents)
+            else:
+                applied_event = dict(pending)
+        else:
+            new_cents = _natural_nav_update_cents(current_cents, low_cents, high_cents)
+        new_cents = max(low_cents, min(high_cents, new_cents))
+        state['nav'] = _nav_value(new_cents)
+        state['updated_at'] = now_ms
+        state['next_update'] = now_ms + NAV_UPDATE_INTERVAL * 1000
+        state['update_count'] = state.get('update_count', 0) + 1
+        if applied_event:
+            applied_event['applied_at'] = now_ms
+            applied_event['applied_nav'] = state['nav']
+            state['last_event'] = applied_event
+            history = state.get('event_history', [])
+            history.append(applied_event)
+            state['event_history'] = history[-20:]
+        new_pending = _roll_nav_pending_event(now_ms)
+        state['pending_event'] = new_pending
+        _prepare_nav_pending_event(state, new_pending)
+        points = state.get('points', [])
+        points.append({'t': now_ms, 'nav': state['nav']})
+        if len(points) > 1200:
+            points = points[-1200:]
+        state['points'] = points
+        save_nav_data()
+        forced = check_nav_force_liquidation(state['nav'], now_ms)
+        return {
+            'nav': state['nav'],
+            'low': state['low'],
+            'high': state['high'],
+            'event': applied_event,
+            'pending_event': new_pending,
+            'forced_liquidations': forced
+        }
+
+def _nav_engine_loop():
+    while not _nav_engine_stop.is_set():
+        try:
+            state = ensure_nav_day_state()
+            next_update = float(state.get('next_update', 0)) / 1000.0
+            next_midnight = _next_nav_midnight_timestamp()
+            wake_at = min(next_update, next_midnight)
+            delay = wake_at - time.time()
+            if delay > 0:
+                _nav_engine_stop.wait(min(delay, 3600.0))
+                continue
+            state = ensure_nav_day_state()
+            if time.time() * 1000 >= float(state.get('next_update', 0)):
+                perform_nav_update()
+        except Exception as e:
+            log.error(f"NAV monitor loop error: {e}")
+            _nav_engine_stop.wait(5.0)
+
+def start_nav_engine():
+    global _nav_engine_started
+    with _nav_engine_lock:
+        if _nav_engine_started:
+            return
+        _nav_engine_started = True
+    ensure_nav_day_state()
+    threading.Thread(target=_nav_engine_loop, daemon=True, name='NAVMonitor').start()
 
 def get_user_nav_holdings(username):
     return nav_holdings.get(username, [])
@@ -4932,6 +5578,10 @@ def get_user_nav_avg_cost(username):
     return 0
 
 def nav_buy(username, amount):
+    with nav_lock:
+        return _nav_buy_locked(username, amount)
+
+def _nav_buy_locked(username, amount):
     if amount <= 0:
         return None, '申购金额必须大于0'
     user_data = users.get(username)
@@ -4968,23 +5618,16 @@ def nav_buy(username, amount):
     return {'shares': shares, 'nav': current_nav, 'amount': amount}, None
 
 def nav_sell(username, shares_to_sell):
+    with nav_lock:
+        return _nav_sell_locked(username, shares_to_sell)
+
+def _nav_sell_locked(username, shares_to_sell):
     if shares_to_sell <= 0:
         return None, '赎回份额必须大于0'
     holdings = nav_holdings.get(username, [])
     total_shares = sum(h.get('shares', 0) for h in holdings)
     if total_shares < shares_to_sell:
         return None, f'持有份额不足，需要{shares_to_sell}份，当前持有{total_shares:.2f}份'
-    today_start = int(datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
-    today_end = int(datetime.now().replace(hour=23, minute=59, second=59, microsecond=999999).timestamp() * 1000)
-    today_buy_records = []
-    for h in holdings:
-        buy_time = h.get('buy_time', 0)
-        if today_start <= buy_time <= today_end:
-            today_buy_records.append(h)
-    if today_buy_records:
-        today_buy_count = len(today_buy_records)
-        today_buy_shares = sum(h.get('shares', 0) for h in today_buy_records)
-        return None, f'您今天有{today_buy_count}笔申购记录（共{today_buy_shares:.2f}份），申购当天不得进行赎回操作，请于次日00:00后再试'
     current_nav = get_current_nav()
     remaining_to_sell = shares_to_sell
     total_amount = 0
@@ -5050,6 +5693,10 @@ def nav_sell(username, shares_to_sell):
     }, None
 
 def nav_sell_single(username, index, shares):
+    with nav_lock:
+        return _nav_sell_single_locked(username, index, shares)
+
+def _nav_sell_single_locked(username, index, shares):
     if shares <= 0:
         return None, '赎回份额必须大于0'
     holdings = nav_holdings.get(username, [])
@@ -5058,11 +5705,6 @@ def nav_sell_single(username, index, shares):
     holding = holdings[index]
     if holding.get('shares', 0) < shares:
         return None, f'持有份额不足，需要{shares}份，当前持有{holding.get("shares", 0):.2f}份'
-    today_start = int(datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
-    today_end = int(datetime.now().replace(hour=23, minute=59, second=59, microsecond=999999).timestamp() * 1000)
-    buy_time = holding.get('buy_time', 0)
-    if today_start <= buy_time <= today_end:
-        return None, '申购当天不得进行赎回操作，请于次日00:00后再试'
     current_nav = get_current_nav()
     total_amount = shares * current_nav
     total_cost = shares * holding.get('buy_nav', 0)
@@ -5176,7 +5818,8 @@ def get_card_usage_status(code, product_type):
         'makeup': makeup_codes,
         'gamblers': gamblers_codes,
         'box': box_codes,
-        'premium_boost': premium_boost_codes
+        'premium_boost': premium_boost_codes,
+        'scratch': scratch_codes
     }
     if product_type not in code_type_map:
         return 'used'
@@ -5484,9 +6127,10 @@ def admin_cdk_list():
             'premium_point_code': '高级积分卡密',
             'special_point_code': '特殊积分卡密',
             'makeup_code': '补签卡',
-            'gamblers_code': '赌神积分卡',
-            'box_code': '盲盒卡',
-                'premium_boost_code': '高级加成卡'
+        'gamblers_code': '赌神积分卡',
+        'box_code': '盲盒卡',
+        'premium_boost_code': '高级加成卡',
+        'scratch_code': '刮刮乐'
         }
         for code, package in cdk_packages.items():
             if package.get('used', False):
@@ -5836,7 +6480,8 @@ def admin_create_cdk_package():
     if len(rewards) > 10:
         return jsonify({'error': '奖励项不能超过10项'}), 400
     valid_types = ['points', 'point_code', 'premium_point_code', 'special_point_code',
-                   'makeup_code', 'gamblers_code', 'box_code', 'premium_boost_code']
+                   'makeup_code', 'gamblers_code', 'box_code', 'premium_boost_code',
+                   'scratch_code']
     normalized_rewards = []
     for idx, r in enumerate(rewards):
         r_type = r.get('type', '').strip()
@@ -5970,7 +6615,8 @@ def exchange_cdk():
         'makeup_code': (generate_makeup_code, '补签卡', 'makeup_code'),
         'gamblers_code': (generate_gamblers_code, '赌神积分卡密', 'gamblers_code'),
         'box_code': (generate_box_code, '盲盒卡', 'box_code'),
-        'premium_boost_code': (generate_premium_boost_code, '高级加成卡', 'premium_boost_code')
+        'premium_boost_code': (generate_premium_boost_code, '高级加成卡', 'premium_boost_code'),
+        'scratch_code': (generate_scratch_code, '刮刮乐', 'scratch_code')
     }
     reward_descriptions = []
     mail_attachment_ids = []
@@ -6314,6 +6960,29 @@ def admin_delete_knowledge():
         json.dump(kb, f, ensure_ascii=False, indent=2)
     return jsonify({'success': True, 'message': '知识删除成功'})
 
+def has_pending_scratch_order(username):
+    today = datetime.now().strftime('%Y-%m-%d')
+    now_ms = int(time.time() * 1000)
+    for order in orders.values():
+        if order.get('username') != username:
+            continue
+        if order.get('product_type') != 'scratch':
+            continue
+        if order.get('status') not in ('pending', 'paid'):
+            continue
+        if order.get('delivered', False):
+            continue
+        created_at = order.get('created_at', 0)
+        if order.get('status') == 'pending' and now_ms - created_at > 300000:
+            continue
+        try:
+            order_date = datetime.fromtimestamp(created_at / 1000).strftime('%Y-%m-%d')
+        except (ValueError, OSError):
+            continue
+        if order_date == today:
+            return True
+    return False
+
 @app.route('/api/order/create-batch', methods=['POST'])
 @csrf_protect
 @limiter.limit(RATE_LIMITS['order_create'])
@@ -6325,7 +6994,10 @@ def create_batch_order():
     username = session['user']['username']
     product_id = data.get('product_id', '')
     product_type = data.get('product_type', '')
-    quantity = int(data.get('quantity', 1))
+    try:
+        quantity = int(data.get('quantity', 1))
+    except (TypeError, ValueError):
+        return jsonify({'error': '购买数量无效'}), 400
     is_daifu = data.get('is_daifu', False)
     if quantity < 1 or quantity > 5:
         return jsonify({'error': '购买数量必须在1-5之间'}), 400
@@ -6336,7 +7008,8 @@ def create_batch_order():
         'makeup': {'name': '补签卡', 'price': 200, 'type': 'makeup'},
         'gamblers': {'name': '赌神积分卡', 'price': 100, 'type': 'gamblers'},
         'box': {'name': '盲盒卡', 'price': 28.8, 'type': 'box'},
-        'premium_boost': {'name': '高级加成卡', 'price': 15.6, 'type': 'premium_boost'}
+        'premium_boost': {'name': '高级加成卡', 'price': 15.6, 'type': 'premium_boost'},
+        'scratch': {'name': '刮刮乐', 'price': SCRATCH_PRICE, 'type': 'scratch'}
     }
     if product_type not in product_map:
         return jsonify({'error': '无效的商品类型'}), 400
@@ -6377,6 +7050,24 @@ def create_batch_order():
             save_users()
         if purchase_count + quantity > 5:
             return jsonify({'error': f'盲盒卡单日限购5次，今日已购买{purchase_count}次'}), 400
+    if product_type == 'scratch':
+        user_data = users.get(username, {})
+        today = datetime.now().strftime('%Y-%m-%d')
+        last_purchase_date = user_data.get('last_scratch_purchase_date', '')
+        purchase_count = user_data.get('scratch_code_purchase_count', 0)
+        if last_purchase_date != today:
+            purchase_count = 0
+            user_data['scratch_code_purchase_count'] = 0
+            user_data['last_scratch_purchase_date'] = today
+            save_users()
+        if quantity != 1:
+            return jsonify({'error': '刮刮乐单笔限购1张'}), 400
+        if purchase_count >= 1:
+            return jsonify({'error': '刮刮乐单日限购1次，今日已购买'}), 400
+        if has_pending_scratch_order(username):
+            return jsonify({'error': '您有未完成的刮刮乐订单，请先支付或等待订单关闭'}), 400
+        if is_daifu:
+            return jsonify({'error': '刮刮乐不支持代付'}), 400
     can_add, msg = check_user_code_limit(username)
     if not can_add:
         return jsonify({'error': msg}), 400
@@ -6586,7 +7277,8 @@ def deliver_order(order_id):
         'makeup': {'type': 'makeup_code', 'generate': generate_makeup_code, 'title': '补签卡'},
         'gamblers': {'type': 'gamblers_code', 'generate': generate_gamblers_code, 'title': '赌神积分卡密'},
         'box': {'type': 'box_code', 'generate': generate_box_code, 'title': '盲盒卡'},
-        'premium_boost': {'type': 'premium_boost_code', 'generate': generate_premium_boost_code, 'title': '高级加成卡'}
+        'premium_boost': {'type': 'premium_boost_code', 'generate': generate_premium_boost_code, 'title': '高级加成卡'},
+        'scratch': {'type': 'scratch_code', 'generate': generate_scratch_code, 'title': '刮刮乐'}
     }
     if product_type not in product_type_map:
         return False
@@ -6625,6 +7317,18 @@ def deliver_order(order_id):
             return False
         user_data['box_code_purchase_count'] = purchase_count + quantity
         user_data['last_box_purchase_date'] = today
+        save_users()
+    if product_type == 'scratch':
+        user_data = users.get(username, {})
+        today = datetime.now().strftime('%Y-%m-%d')
+        last_purchase_date = user_data.get('last_scratch_purchase_date', '')
+        purchase_count = user_data.get('scratch_code_purchase_count', 0)
+        if last_purchase_date != today:
+            purchase_count = 0
+        if purchase_count + quantity > 1:
+            return False
+        user_data['scratch_code_purchase_count'] = purchase_count + quantity
+        user_data['last_scratch_purchase_date'] = today
         save_users()
     generated_codes = []
     for _ in range(quantity):
@@ -6694,11 +7398,24 @@ def deliver_order_to_user(order_id, target_username):
         'makeup': {'type': 'makeup_code', 'generate': generate_makeup_code, 'title': '补签卡'},
         'gamblers': {'type': 'gamblers_code', 'generate': generate_gamblers_code, 'title': '赌神积分卡密'},
         'box': {'type': 'box_code', 'generate': generate_box_code, 'title': '盲盒卡'},
-        'premium_boost': {'type': 'premium_boost_code', 'generate': generate_premium_boost_code, 'title': '高级加成卡'}
+        'premium_boost': {'type': 'premium_boost_code', 'generate': generate_premium_boost_code, 'title': '高级加成卡'},
+        'scratch': {'type': 'scratch_code', 'generate': generate_scratch_code, 'title': '刮刮乐'}
     }
     if product_type not in product_type_map:
         return False
     product_info = product_type_map[product_type]
+    if product_type == 'scratch':
+        target_user = users.get(target_username, {})
+        today = datetime.now().strftime('%Y-%m-%d')
+        last_purchase_date = target_user.get('last_scratch_purchase_date', '')
+        purchase_count = target_user.get('scratch_code_purchase_count', 0)
+        if last_purchase_date != today:
+            purchase_count = 0
+        if purchase_count + quantity > 1:
+            return False
+        target_user['scratch_code_purchase_count'] = purchase_count + quantity
+        target_user['last_scratch_purchase_date'] = today
+        save_users()
     generated_codes = []
     for _ in range(quantity):
         code = product_info['generate']()
@@ -6945,6 +7662,9 @@ def get_price_info_api():
             {'threshold': 500000, 'multiplier': 1.90}
         ]
     }
+    result['welfare_active'] = is_welfare_period()
+    result['welfare_discount'] = WELFARE_DISCOUNT_RATE if is_welfare_period() else 1.0
+    result['welfare_end_at'] = get_welfare_end_timestamp()
     if base_price > 0:
         result['base_price'] = base_price
         result['final_price'] = get_final_price(base_price, username)
@@ -7772,6 +8492,204 @@ def buy_premium_boost_code():
         'responseTime': response_time
     })
 
+@app.route('/api/buy-scratch-code', methods=['POST'])
+@csrf_protect
+@mall_access_required
+@identity_required
+def buy_scratch_code():
+    start_time = time.time()
+    username = session['user']['username']
+    user_data = users.get(username, {})
+    today = datetime.now().strftime('%Y-%m-%d')
+    last_purchase_date = user_data.get('last_scratch_purchase_date', '')
+    purchase_count = user_data.get('scratch_code_purchase_count', 0)
+    if last_purchase_date != today:
+        purchase_count = 0
+        user_data['scratch_code_purchase_count'] = 0
+        user_data['last_scratch_purchase_date'] = today
+        save_users()
+    if purchase_count >= 1:
+        return jsonify({'error': '刮刮乐单日限购1次，今日已购买'}), 400
+    if has_pending_scratch_order(username):
+        return jsonify({'error': '您有未完成的刮刮乐订单，请先支付或等待订单关闭'}), 400
+    original_price = SCRATCH_PRICE
+    final_price = get_discounted_price(original_price, username)
+    payment_method = 'points'
+    can_add, msg = check_user_code_limit(username)
+    if not can_add:
+        return jsonify({'error': msg}), 400
+    order_id = create_order(username, '刮刮乐', final_price, payment_method, 'scratch_code', 'scratch')
+    response_time = int((time.time() - start_time) * 1000)
+    return jsonify({
+        'success': True,
+        'order_id': order_id,
+        'payment_method': payment_method,
+        'redirect_url': f'/pay/{order_id}',
+        'originalPrice': original_price,
+        'finalPrice': final_price,
+        'savedPoints': original_price - final_price if is_new_user(username) else 0,
+        'responseTime': response_time
+    })
+
+def _scratch_public_state(entry):
+    ticket = entry.get('ticket') or {}
+    revealed = set(entry.get('revealed') or [])
+    completed = bool(entry.get('used', False))
+    cells = []
+    for cell in ticket.get('cells', []):
+        is_revealed = completed or cell['index'] in revealed
+        cells.append({
+            'index': cell['index'],
+            'prize': cell['prize'],
+            'revealed': is_revealed,
+            'number': cell['number'] if is_revealed else None
+        })
+    return {
+        'code': entry.get('code', ''),
+        'serial': _scratch_serial_for(entry.get('code', '')),
+        'issueNo': _scratch_issue_for(entry),
+        'winningNumber': ticket.get('winningNumber', ''),
+        'cells': cells,
+        'revealCount': len(cells) if completed else len(revealed),
+        'totalCells': SCRATCH_CELL_COUNT,
+        'completed': completed,
+        'totalPrize': ticket.get('totalPrize', 0) if completed else 0,
+        'maxPrize': SCRATCH_MAX_PRIZE
+    }
+
+@app.route('/api/scratch/start', methods=['POST'])
+@csrf_protect
+@login_required
+@identity_required
+def scratch_start():
+    username = session['user']['username']
+    data = request.get_json() or {}
+    code = (data.get('code') or '').strip().upper()
+    with scratch_lock:
+        entry = scratch_codes.get(code)
+        if not entry:
+            return jsonify({'error': '刮刮乐卡密不存在'}), 400
+        if entry.get('username') != username:
+            return jsonify({'error': '该刮刮乐不属于当前用户'}), 403
+        if entry.get('recycled', False):
+            return jsonify({'error': '该刮刮乐已失效'}), 400
+        if not entry.get('ticket'):
+            entry['ticket'] = build_scratch_ticket(code)
+            entry['revealed'] = entry.get('revealed', [])
+            save_scratch_codes()
+        result = _scratch_public_state(entry)
+        result['success'] = True
+        result['fundBalance'] = get_user_fund_balance(username)
+        return jsonify(result)
+
+@app.route('/api/scratch/reveal', methods=['POST'])
+@csrf_protect
+@login_required
+@identity_required
+def scratch_reveal():
+    username = session['user']['username']
+    data = request.get_json() or {}
+    code = (data.get('code') or '').strip().upper()
+    try:
+        index = int(data.get('index'))
+    except (TypeError, ValueError):
+        return jsonify({'error': '刮奖位置无效'}), 400
+    if index < 0 or index >= SCRATCH_CELL_COUNT:
+        return jsonify({'error': '刮奖位置无效'}), 400
+    with scratch_lock:
+        entry = scratch_codes.get(code)
+        if not entry:
+            return jsonify({'error': '刮刮乐卡密不存在'}), 400
+        if entry.get('username') != username:
+            return jsonify({'error': '该刮刮乐不属于当前用户'}), 403
+        if entry.get('recycled', False):
+            return jsonify({'error': '该刮刮乐已失效'}), 400
+        if not entry.get('ticket'):
+            entry['ticket'] = build_scratch_ticket(code)
+            entry['revealed'] = entry.get('revealed', [])
+            save_scratch_codes()
+        if entry.get('used', False):
+            state = _scratch_public_state(entry)
+            state['success'] = True
+            state['fundBalance'] = get_user_fund_balance(username)
+            return jsonify(state)
+        revealed = entry.setdefault('revealed', [])
+        if index not in revealed:
+            revealed.append(index)
+        ticket = entry['ticket']
+        cell = next((c for c in ticket['cells'] if c['index'] == index), None)
+        if not cell:
+            return jsonify({'error': '刮奖位置无效'}), 400
+        completed = False
+        credited = 0
+        if len(revealed) >= SCRATCH_CELL_COUNT:
+            completed = True
+            credited = ticket.get('totalPrize', 0)
+            entry['used'] = True
+            entry['usedAt'] = int(time.time() * 1000)
+            entry['prize'] = credited
+            entry['revealed'] = list(range(SCRATCH_CELL_COUNT))
+            credit_scratch_prize(username, credited, code)
+        save_scratch_codes()
+        response = {
+            'success': True,
+            'index': index,
+            'number': cell['number'],
+            'revealed': list(range(SCRATCH_CELL_COUNT)) if completed else list(revealed),
+            'revealCount': SCRATCH_CELL_COUNT if completed else len(revealed),
+            'totalCells': SCRATCH_CELL_COUNT,
+            'completed': completed,
+            'credited': credited,
+            'fundBalance': get_user_fund_balance(username),
+            'winningNumber': ticket.get('winningNumber', '')
+        }
+        if completed:
+            response['totalPrize'] = credited
+            response['cells'] = _scratch_public_state(entry)['cells']
+        return jsonify(response)
+
+@app.route('/api/scratch/verify', methods=['GET'])
+@limiter.limit(RATE_LIMITS['scratch_verify'])
+def scratch_verify():
+    serial = re.sub(r'\D', '', request.args.get('serial', ''))
+    if len(serial) != 12:
+        return jsonify({'error': '彩票流水号应为 12 位数字'}), 400
+    found = None
+    with scratch_lock:
+        for entry in scratch_codes.values():
+            code = entry.get('code', '')
+            if code and _scratch_serial_for(code) == serial:
+                found = entry
+                break
+            if entry.get('serial') == serial:
+                found = entry
+                break
+    if not found:
+        return jsonify({'success': True, 'valid': False})
+    if found.get('recycled', False):
+        status = 'void'
+    elif found.get('used', False):
+        status = 'claimed'
+    elif found.get('ticket'):
+        status = 'active'
+    else:
+        status = 'unused'
+    completed = status == 'claimed'
+    return jsonify({
+        'success': True,
+        'valid': True,
+        'status': status,
+        'issueNo': _scratch_issue_for(found),
+        'completed': completed,
+        'totalPrize': found.get('ticket', {}).get('totalPrize', 0) if completed else 0,
+        'maxPrize': SCRATCH_MAX_PRIZE
+    })
+
+@app.route('/api/scratch/odds', methods=['GET'])
+def scratch_odds():
+    """公示刮刮乐真实中奖概率（由当前开奖算法参数实时计算）。"""
+    return jsonify(build_scratch_odds())
+
 @app.route('/api/use-gamblers-code', methods=['POST'])
 @csrf_protect
 @login_required
@@ -8188,6 +9106,7 @@ def get_inventory():
     user_gamblers_codes = []
     user_box_codes = []
     user_premium_boost_codes = []
+    user_scratch_codes = []
     current_time = int(time.time() * 1000)
     for code, data in point_codes.items():
         if data.get('username') == username and not data.get('used', False) and not data.get('recycled', False):
@@ -8266,6 +9185,15 @@ def get_inventory():
                     'adminGranted': data.get('adminGranted', False),
                     'recyclable': not data.get('adminGranted', False)
                 })
+    for code, data in scratch_codes.items():
+        if data.get('username') == username and not data.get('used', False) and not data.get('recycled', False):
+            user_scratch_codes.append({
+                'code': code,
+                'expiresIn': None,
+                'type': 'scratch',
+                'adminGranted': data.get('adminGranted', False),
+                'recyclable': False
+            })
     user_data = users.get(username, {})
     consecutive_days = user_data.get('attendanceConsecutiveDays', 0)
     makeup_used_count = user_data.get('makeup_code_used_count', 0)
@@ -8293,6 +9221,13 @@ def get_inventory():
         user_data['box_code_purchase_count'] = 0
         user_data['last_box_purchase_date'] = today
         save_users()
+    last_scratch_purchase = user_data.get('last_scratch_purchase_date', '')
+    scratch_purchase_count = user_data.get('scratch_code_purchase_count', 0)
+    if last_scratch_purchase != today:
+        scratch_purchase_count = 0
+        user_data['scratch_code_purchase_count'] = 0
+        user_data['last_scratch_purchase_date'] = today
+        save_users()
     mail_count = sum(1 for a in mail_attachments.values() if a.get('username') == username and not a.get('claimed', False))
     fund_balance = get_user_fund_balance(username)
     total_points_with_fund = user_data.get('totalPoints', 0) + fund_balance
@@ -8307,8 +9242,12 @@ def get_inventory():
         'gamblersCodes': user_gamblers_codes,
         'boxCodes': user_box_codes,
         'premiumBoostCodes': user_premium_boost_codes,
+        'scratchCodes': user_scratch_codes,
         'isNewUser': is_new_user(username),
         'bonusPeriod': is_bonus_period(),
+        'welfareActive': is_welfare_period(),
+        'welfareDiscount': WELFARE_DISCOUNT_RATE if is_welfare_period() else 1.0,
+        'welfareEndAt': get_welfare_end_timestamp(),
         'consecutiveDays': consecutive_days,
         'canForceCancel': can_force_cancel,
         'makeupUsedCount': makeup_used_count,
@@ -8317,6 +9256,8 @@ def get_inventory():
         'gamblersMaxCount': 3,
         'boxPurchaseCount': box_purchase_count,
         'boxMaxCount': 5,
+        'scratchPurchaseCount': scratch_purchase_count,
+        'scratchMaxCount': 1,
         'mailCount': mail_count,
         'fundBalance': fund_balance,
         'totalPointsWithFund': total_points_with_fund,
@@ -8476,6 +9417,9 @@ def claim_daily_bonus():
                     'responseTime': response_time
                 })
     return jsonify({'error': '奖励卡密已失效'}), 400
+
+
+@app.route('/api/pool/status', methods=['GET'])
 @login_required
 def get_pool_status_api():
     username = session['user']['username']
@@ -8764,7 +9708,8 @@ def do_claim_mail_attachment(attachment_id, username):
         'makeup_code': (makeup_codes, save_makeup_codes, 'makeup'),
         'gamblers_code': (gamblers_codes, save_gamblers_codes, 'gamblers'),
         'box_code': (box_codes, save_box_codes, 'box'),
-        'premium_boost_code': (premium_boost_codes, save_premium_boost_codes, 'premium_boost')
+        'premium_boost_code': (premium_boost_codes, save_premium_boost_codes, 'premium_boost'),
+        'scratch_code': (scratch_codes, save_scratch_codes, 'scratch')
     }
     if attachment_type == 'combined_reward':
         if not codes:
@@ -8903,6 +9848,7 @@ def do_claim_mail_attachment_with_message(attachment_id, username):
         'gamblers_code': '赌神积分卡密',
         'box_code': '盲盒卡',
         'premium_boost_code': '高级加成卡',
+        'scratch_code': '刮刮乐',
         'coupon': '优惠券'
     }
     if do_claim_mail_attachment(attachment_id, username):
@@ -9157,6 +10103,9 @@ def check_auth():
                 'totalPointsWithFund': total_points_with_fund,
                 'dailyEarnedPoints': user_data.get('dailyEarnedPoints', 0),
                 'isNewUser': is_new_user(username),
+                'welfareActive': is_welfare_period(),
+                'welfareDiscount': WELFARE_DISCOUNT_RATE if is_welfare_period() else 1.0,
+                'welfareEndAt': get_welfare_end_timestamp(),
                 'isVerified': is_verified,
                 'attendanceConsecutiveDays': user_data.get('attendanceConsecutiveDays', 0),
                 'isWithin24Hours': is_within_24h,
@@ -9718,6 +10667,9 @@ def get_points():
             'dailyEarnedPoints': user_data.get('dailyEarnedPoints', 0),
             'isNewUser': is_new_user(username),
             'bonusPeriod': is_bonus_period(),
+            'welfareActive': is_welfare_period(),
+            'welfareDiscount': WELFARE_DISCOUNT_RATE if is_welfare_period() else 1.0,
+            'welfareEndAt': get_welfare_end_timestamp(),
             'effectivePoints': effective_points,
             'priceMultiplier': price_multiplier,
             'responseTime': int((time.time() - start_time) * 1000)
@@ -10312,8 +11264,8 @@ def gateway_create_order():
     base_price = get_card_price(card_type, remain_hours if card_type == 'day' else None)
     if base_price <= 0:
         return jsonify({'error': '当前时间无法购买天卡，请选择其他卡密'}), 400
-    final_price = get_final_price(base_price, username)
-    price_info = get_price_info(base_price, username)
+    final_price = get_final_price(base_price, username, apply_welfare=False)
+    price_info = get_price_info(base_price, username, apply_welfare=False)
     user_data = users.get(username, {})
     if user_data.get('totalPoints', 0) < final_price:
         return jsonify({'error': f'积分不足，需要 {final_price} 积分，当前 {user_data.get("totalPoints", 0):.2f} 积分'}), 400
@@ -10535,6 +11487,9 @@ def get_fund_history():
         elif record.get('type') == 'interest':
             record['display_sign'] = '+'
             record['display_type'] = '收益'
+        elif record.get('type') == 'scratch_prize':
+            record['display_sign'] = '+'
+            record['display_type'] = '刮刮乐中奖'
         elif record.get('type') == 'withdraw':
             record['display_sign'] = '-'
             record['display_type'] = '提取'
@@ -10573,8 +11528,9 @@ def clear_fund_history():
 @login_required
 def get_nav_status():
     username = session['user']['username']
-    current_nav = get_current_nav()
-    today = datetime.now().strftime('%Y-%m-%d')
+    state = ensure_nav_day_state()
+    current_nav = state['nav']
+    today = state.get('date', _nav_today_str())
     holdings = nav_holdings.get(username, [])
     cleaned = [h for h in holdings if h.get('shares', 0) > 0]
     if len(cleaned) != len(holdings):
@@ -10598,7 +11554,8 @@ def get_nav_status():
             'buy_time': buy_time,
             'buy_amount': h.get('buy_amount', 0),
             'current_nav': current_nav,
-            'profit': profit
+            'profit': profit,
+            'loss_percent': round((buy_nav - current_nav) / buy_nav * 100, 2) if buy_nav > 0 else 0
         })
     market_value = total_shares * current_nav
     avg_cost = 0
@@ -10607,17 +11564,38 @@ def get_nav_status():
         total_cost += h.get('shares', 0) * h.get('buy_nav', 0)
     if total_shares > 0:
         avg_cost = round(total_cost / total_shares, 4)
-    next_update = datetime.strptime(today, '%Y-%m-%d') + timedelta(days=1)
-    next_update = next_update.replace(hour=0, minute=0, second=0, microsecond=0)
+    points = state.get('points', [])
+    previous_nav = state.get('open', current_nav)
+    if len(points) >= 2:
+        previous_nav = points[-2].get('nav', previous_nav)
+    change = round(current_nav - previous_nav, 2)
+    change_percent = round(change / previous_nav * 100, 2) if previous_nav else 0
+    open_nav = state.get('open', current_nav)
+    day_change = round(current_nav - open_nav, 2)
+    day_change_percent = round(day_change / open_nav * 100, 2) if open_nav else 0
     return jsonify({
         'current_nav': current_nav,
+        'daily_low': state['low'],
+        'daily_high': state['high'],
+        'open_nav': open_nav,
+        'change': change,
+        'change_percent': change_percent,
+        'day_change': day_change,
+        'day_change_percent': day_change_percent,
+        'updated_at': state.get('updated_at', 0),
+        'points': points,
+        'pending_event': state.get('pending_event'),
+        'last_event': state.get('last_event'),
+        'event_history': state.get('event_history', [])[-10:],
+        'force_liquidation_threshold': int(NAV_LIQUIDATION_LOSS_RATIO * 100),
+        'update_interval': NAV_UPDATE_INTERVAL,
         'nav_date': int(datetime.strptime(today, '%Y-%m-%d').timestamp() * 1000),
         'total_shares': total_shares,
         'market_value': round(market_value, 2),
         'profit': round(total_profit, 4),
         'avg_cost': avg_cost,
         'holdings': holdings_detail,
-        'next_update': int(next_update.timestamp() * 1000)
+        'next_update': state.get('next_update', 0)
     })
 
 @app.route('/api/fund/nav/sell-single', methods=['POST'])
@@ -10638,14 +11616,6 @@ def nav_sell_single_api():
     holding = holdings[index]
     if holding.get('shares', 0) < shares:
         return jsonify({'error': '持有份额不足'}), 400
-    today_start = int(datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
-    today_end = int(datetime.now().replace(hour=23, minute=59, second=59, microsecond=999999).timestamp() * 1000)
-    buy_time = holding.get('buy_time', 0)
-    if today_start <= buy_time <= today_end:
-        return jsonify({
-            'error': '申购当天不得进行赎回操作，请于次日00:00后再试',
-            'error_code': 'NAV_SELL_SAME_DAY'
-        }), 400
     result, error = nav_sell_single(username, index, shares)
     if error:
         return jsonify({'error': error}), 400
@@ -10703,12 +11673,6 @@ def nav_sell_api():
     shares = float(data.get('shares', 0))
     result, error = nav_sell(username, shares)
     if error:
-        if '申购当天不得进行赎回操作' in error:
-            return jsonify({
-                'error': error,
-                'error_code': 'NAV_SELL_SAME_DAY',
-                'message': '您今天有申购记录，根据规则申购当天不得进行赎回操作，请于次日00:00后再试'
-            }), 400
         return jsonify({'error': error}), 400
     invalidate_user_caches(username)
     response_time = int((time.time() - start_time) * 1000)
@@ -10865,9 +11829,13 @@ def refund_init(order_id):
         return jsonify({'error': '该订单已退款'}), 400
     if order.get('is_daifu', False):
         return jsonify({'error': '代付订单禁止退款'}), 400
+    if order.get('product_type') == 'scratch':
+        return jsonify({'error': '刮刮乐商品一经购买不可退款'}), 400
     delivered_codes = order.get('delivered_codes', [])
     for aid, attachment in mail_attachments.items():
         if attachment.get('username') != username:
+            continue
+        if attachment.get('claimed', False):
             continue
         if attachment.get('order_id') == order_id:
             return jsonify({'error': '该订单的卡密尚未从邮箱领取，请先领取卡密后再申请退款'}), 400
@@ -10968,10 +11936,14 @@ def refund_check(order_id):
         return jsonify({'can_refund': False, 'reason': '该订单已退款'}), 200
     if order.get('is_daifu', False):
         return jsonify({'can_refund': False, 'reason': '代付订单禁止退款'}), 200
+    if order.get('product_type') == 'scratch':
+        return jsonify({'can_refund': False, 'reason': '刮刮乐商品一经购买不可退款'}), 200
     delivered_codes = order.get('delivered_codes', [])
     unclaimed = 0
     for aid, attachment in mail_attachments.items():
         if attachment.get('username') != username:
+            continue
+        if attachment.get('claimed', False):
             continue
         if attachment.get('order_id') == order_id:
             unclaimed += 1
@@ -11003,6 +11975,379 @@ def refund_check(order_id):
         'risk_check_passed': risk_passed,
         'risk_message': risk_msg or ('风控审查通过' if risk_passed else '风控审查未通过')
     })
+
+
+def _account_migration_cleanup():
+    now = int(time.time())
+    changed = False
+    with account_migration_lock:
+        for migration_id, item in list(account_migrations.items()):
+            if item.get('used') or now - int(item.get('created_at', 0)) > ACCOUNT_MIGRATION_TTL:
+                account_migrations.pop(migration_id, None)
+                changed = True
+        if changed:
+            save_data(ACCOUNT_MIGRATIONS_FILE, account_migrations)
+
+
+def _account_migration_normalize_qq(qq_number):
+    return str(qq_number or '').strip()
+
+
+def _account_migration_qq_used(qq_number):
+    qq = _account_migration_normalize_qq(qq_number)
+    if not qq:
+        return False
+    with account_migration_lock:
+        return qq in account_migration_qq_history
+
+
+def _record_account_migration_qq(old_user, old_username, new_username):
+    qq = _account_migration_normalize_qq((old_user or {}).get('qq_number'))
+    if not qq:
+        return
+    with account_migration_lock:
+        account_migration_qq_history[qq] = {
+            'qq_number': qq,
+            'old_username': old_username,
+            'new_username': new_username,
+            'migrated_at': int(time.time()),
+        }
+        save_data(ACCOUNT_MIGRATION_QQ_FILE, account_migration_qq_history)
+
+
+def _account_migration_email_in_use(email, exclude_username=None):
+    normalized = (email or '').strip().lower()
+    for existing_username, user_data in users.items():
+        if existing_username != exclude_username and (user_data.get('email') or '').strip().lower() == normalized:
+            return True
+    return False
+
+
+_MIGRATION_SNAPSHOT_STORES = [
+    'phone_records', 'user_boosts', 'identity_verifications', 'restricted_users',
+    'gateway_cards', 'user_code_limits', 'user_pay_passwords', 'coupon_grants',
+    'user_pool_claims', 'fund_data', 'fund_history', 'nav_data', 'nav_holdings',
+    'nav_history', 'user_activity_records', 'email_push_records', 'mail_read_receipts',
+    'log_request_cooldown',
+    'auth_codes', 'point_codes', 'premium_point_codes', 'special_point_codes',
+    'makeup_codes', 'gamblers_codes', 'box_codes', 'premium_boost_codes', 'scratch_codes',
+    'user_cdk_records', 'user_coupons', 'pool_records', 'activities',
+    'orders', 'feedbacks', 'attendance_tokens', 'pay_password_reset_tokens',
+    'mail_attachments', 'ip_logs', 'account_migration_qq_history',
+]
+
+
+def _snapshot_migration_stores(old_username, new_username):
+    snap = {
+        'users_old': copy.deepcopy(users.get(old_username)),
+        'users_new_existed': new_username in users,
+        'users_new': copy.deepcopy(users.get(new_username)) if new_username in users else None,
+        'globals': {},
+        'game_old': game.snapshot_game_runtime_state(old_username),
+        'game_new': game.snapshot_game_runtime_state(new_username),
+    }
+    for name in _MIGRATION_SNAPSHOT_STORES:
+        data = globals().get(name)
+        if isinstance(data, dict):
+            snap['globals'][name] = copy.deepcopy(data)
+    return snap
+
+
+def _restore_migration_stores(snap, old_username, new_username):
+    for name, data in (snap.get('globals') or {}).items():
+        g = globals().get(name)
+        if isinstance(g, dict):
+            g.clear()
+            g.update(copy.deepcopy(data))
+            save_fn = globals().get('save_' + name)
+            if callable(save_fn):
+                try:
+                    save_fn()
+                except Exception as e:
+                    log.error(f'迁移回滚 save_{name} 失败: {e}')
+    if new_username in users:
+        del users[new_username]
+    if snap.get('users_old') is not None:
+        users[old_username] = copy.deepcopy(snap['users_old'])
+    if snap.get('users_new_existed') and snap.get('users_new') is not None:
+        users[new_username] = copy.deepcopy(snap['users_new'])
+    save_users()
+    game.clear_game_runtime_state(new_username)
+    game.clear_game_runtime_state(old_username)
+    game.restore_game_runtime_state(old_username, snap.get('game_old') or {})
+    if snap.get('users_new_existed'):
+        game.restore_game_runtime_state(new_username, snap.get('game_new') or {})
+
+
+def _precheck_migration_conflicts(old_username, new_username, new_email):
+    if old_username not in users:
+        raise ValueError('原账号已不存在')
+    if new_username in users:
+        raise ValueError('新用户名已被占用')
+    if _account_migration_email_in_use(new_email, old_username):
+        raise ValueError('新邮箱已被占用')
+    keyed_stores = [
+        'phone_records', 'user_boosts', 'identity_verifications', 'restricted_users',
+        'gateway_cards', 'user_code_limits', 'user_pay_passwords', 'coupon_grants',
+        'user_pool_claims', 'fund_data', 'fund_history', 'nav_data', 'nav_holdings',
+        'nav_history', 'user_activity_records', 'email_push_records', 'mail_read_receipts',
+        'log_request_cooldown'
+    ]
+    for store_name in keyed_stores:
+        data_store = globals().get(store_name)
+        if isinstance(data_store, dict) and old_username in data_store and new_username in data_store:
+            raise ValueError(f'{store_name} 中存在目标账号数据冲突')
+    game.precheck_game_runtime_conflicts(old_username, new_username)
+
+
+def _rename_user_references(old_username, new_username):
+    keyed_stores = [
+        'phone_records', 'user_boosts', 'identity_verifications', 'restricted_users',
+        'gateway_cards', 'user_code_limits', 'user_pay_passwords', 'coupon_grants',
+        'user_pool_claims', 'fund_data', 'fund_history', 'nav_data', 'nav_holdings',
+        'nav_history', 'user_activity_records', 'email_push_records', 'mail_read_receipts',
+        'log_request_cooldown'
+    ]
+    for store_name in keyed_stores:
+        data_store = globals().get(store_name)
+        if isinstance(data_store, dict) and old_username in data_store and new_username in data_store:
+            raise ValueError(f'{store_name} 中存在目标账号数据冲突')
+    for store_name in keyed_stores:
+        data_store = globals().get(store_name)
+        if isinstance(data_store, dict) and old_username in data_store:
+            data_store[new_username] = data_store.pop(old_username)
+            save_fn = globals().get('save_' + store_name)
+            if callable(save_fn):
+                save_fn()
+
+    record_stores = [
+        'auth_codes', 'point_codes', 'premium_point_codes', 'special_point_codes',
+        'makeup_codes', 'gamblers_codes', 'box_codes', 'premium_boost_codes', 'scratch_codes',
+        'user_cdk_records', 'user_coupons', 'coupon_grants', 'pool_records',
+        'user_pool_claims', 'activities', 'user_activity_records', 'email_push_records',
+        'orders', 'gateway_cards', 'feedbacks', 'attendance_tokens',
+        'pay_password_reset_tokens', 'mail_attachments', 'mail_read_receipts', 'ip_logs'
+    ]
+    for store_name in record_stores:
+        data_store = globals().get(store_name)
+        if not isinstance(data_store, dict):
+            continue
+        for record in data_store.values():
+            if isinstance(record, dict):
+                for field in ('username', 'user', 'owner', 'buyer', 'recipient', 'sender'):
+                    if record.get(field) == old_username:
+                        record[field] = new_username
+                for field in ('username', 'user'):
+                    if isinstance(record.get(field), list):
+                        record[field] = [new_username if x == old_username else x for x in record[field]]
+        save_func = globals().get('save_' + store_name)
+        if callable(save_func):
+            save_func()
+
+    for store_name in ('phone_records', 'fund_data', 'fund_history', 'nav_data',
+                       'nav_holdings', 'nav_history', 'user_activity_records'):
+        data_store = globals().get(store_name)
+        if isinstance(data_store, dict):
+            for value in data_store.values():
+                if isinstance(value, list):
+                    for record in value:
+                        if isinstance(record, dict) and record.get('username') == old_username:
+                            record['username'] = new_username
+        save_func = globals().get('save_' + store_name)
+        if callable(save_func):
+            save_func()
+
+
+@app.route('/api/account-migration/request', methods=['POST'])
+@csrf_protect
+@limiter.limit('3 per hour')
+@login_required
+def request_account_migration():
+    data = request.get_json(silent=True) or {}
+    old_username = session['user']['username']
+    new_username = (data.get('new_username') or '').strip()
+    new_email = (data.get('new_email') or '').strip().lower()
+    if not new_username or not new_email:
+        return jsonify({'error': '请填写新用户名和新邮箱'}), 400
+    if not validate_username(new_username):
+        return jsonify({'error': '用户名必须为3-20位字符，仅支持字母、数字、下划线、中文'}), 400
+    if not validate_email(new_email):
+        return jsonify({'error': '新邮箱格式不正确'}), 400
+    if new_username == old_username:
+        return jsonify({'error': '新用户名不能与当前用户名相同'}), 400
+    old_user = users.get(old_username)
+    if not old_user:
+        return jsonify({'error': '当前账号不存在'}), 404
+    if not old_user.get('email'):
+        return jsonify({'error': '当前账号尚未绑定原邮箱，无法验证迁移'}), 400
+    old_qq = _account_migration_normalize_qq(old_user.get('qq_number'))
+    if not old_qq:
+        return jsonify({'error': '当前账号尚未绑定QQ号，请先在玩家中心绑定QQ号后再申请迁移'}), 400
+    if _account_migration_qq_used(old_qq):
+        return jsonify({'error': '该QQ号已使用过一次账号迁移，每个QQ号仅支持迁移一次'}), 409
+    if new_username in users:
+        return jsonify({'error': '新用户名已被使用'}), 409
+    if _account_migration_email_in_use(new_email):
+        return jsonify({'error': '新邮箱已被其他账号使用'}), 409
+
+    _account_migration_cleanup()
+
+    MIGRATION_TTL = 30 * 60
+    now_ts = int(time.time())
+    with account_migration_lock:
+        for existing in account_migrations.values():
+            if (
+                not existing.get('used')
+                and existing.get('old_username') == old_username
+                and now_ts - existing.get('created_at', 0) < MIGRATION_TTL
+            ):
+                remaining = MIGRATION_TTL - (now_ts - existing.get('created_at', 0))
+                return jsonify({
+                    'error': '验证邮件已发送，请先完成原邮箱验证或稍后再试',
+                    'retry_after': remaining,
+                }), 429
+        if _account_migration_qq_used(old_qq):
+            return jsonify({'error': '该QQ号已使用过一次账号迁移，每个QQ号仅支持迁移一次'}), 409
+
+        migration_id = secrets.token_urlsafe(32)
+        record = {
+            'id': migration_id,
+            'old_username': old_username,
+            'old_email': old_user.get('email', '').strip().lower(),
+            'qq_number': old_qq,
+            'new_username': new_username,
+            'new_email': new_email,
+            'created_at': now_ts,
+            'used': False,
+        }
+        account_migrations[migration_id] = record
+        save_data(ACCOUNT_MIGRATIONS_FILE, account_migrations)
+
+    ok, message = email_service.send_account_migration_email(
+        old_username, record['old_email'], new_username, new_email, migration_id
+    )
+    if not ok:
+        with account_migration_lock:
+            account_migrations.pop(migration_id, None)
+            save_data(ACCOUNT_MIGRATIONS_FILE, account_migrations)
+        return jsonify({'error': message or '原邮箱验证邮件发送失败'}), 500
+    return jsonify({
+        'success': True,
+        'message': '申请已提交，验证邮件已发送至原账号邮箱，请在30分钟内完成验证'
+    })
+
+
+@app.route('/api/account-migration/info', methods=['GET'])
+@limiter.limit('30 per minute')
+def account_migration_info():
+    migration_id = request.args.get('token', '').strip()
+    if not migration_id:
+        return jsonify({'error': '迁移验证链接无效'}), 400
+    _account_migration_cleanup()
+    record = account_migrations.get(migration_id)
+    if not record or record.get('used'):
+        return jsonify({'error': '迁移申请不存在、已使用或已过期'}), 400
+    if int(time.time()) - record.get('created_at', 0) > ACCOUNT_MIGRATION_TTL:
+        return jsonify({'error': '迁移验证链接已过期，请重新申请'}), 400
+    return jsonify({
+        'success': True,
+        'old_username': record['old_username'],
+        'new_username': record['new_username'],
+        'new_email': record['new_email'],
+        'expires_in': max(0, ACCOUNT_MIGRATION_TTL - (int(time.time()) - record['created_at']))
+    })
+
+
+@app.route('/api/account-migration/send-code', methods=['POST'])
+@csrf_protect
+@limiter.limit('3 per minute')
+def account_migration_send_code():
+    data = request.get_json(silent=True) or {}
+    migration_id = (data.get('token') or '').strip()
+    record = account_migrations.get(migration_id)
+    if not record or record.get('used') or int(time.time()) - record.get('created_at', 0) > ACCOUNT_MIGRATION_TTL:
+        return jsonify({'error': '迁移申请不存在、已使用或已过期'}), 400
+    if record['new_username'] in users or _account_migration_email_in_use(record['new_email'], record['old_username']):
+        return jsonify({'error': '新用户名或新邮箱已被其他用户占用，请重新申请'}), 409
+    ok, _, message = email_service.send_verification_code_with_limit(
+        record['new_email'], record['new_username'], '账号迁移'
+    )
+    if not ok:
+        return jsonify({'error': message}), 500
+    return jsonify({'success': True, 'message': '验证码已发送至新邮箱，请查收', 'expires_in': email_service.CODE_EXPIRE_SECONDS})
+
+
+@app.route('/api/account-migration/confirm', methods=['POST'])
+@csrf_protect
+@limiter.limit('5 per minute')
+def account_migration_confirm():
+    data = request.get_json(silent=True) or {}
+    migration_id = (data.get('token') or '').strip()
+    code = (data.get('code') or '').strip()
+    if not migration_id or not code:
+        return jsonify({'error': '请输入验证码'}), 400
+    with account_migration_lock:
+        record = account_migrations.get(migration_id)
+        if not record or record.get('used') or int(time.time()) - record.get('created_at', 0) > ACCOUNT_MIGRATION_TTL:
+            return jsonify({'error': '迁移申请不存在、已使用或已过期'}), 400
+        old_username = record['old_username']
+        new_username = record['new_username']
+        new_email = record['new_email']
+        ok, message = email_service.verify_code(new_email, code)
+        if not ok:
+            return jsonify({'error': message}), 400
+        try:
+            _precheck_migration_conflicts(old_username, new_username, new_email)
+        except ValueError as e:
+            return jsonify({'error': str(e)}), 409
+        old_user = users[old_username]
+        old_qq = _account_migration_normalize_qq(old_user.get('qq_number'))
+        if not old_qq:
+            return jsonify({'error': '原账号未绑定QQ号，无法完成迁移，请先在玩家中心绑定QQ号后重新申请'}), 400
+        if _account_migration_qq_used(old_qq):
+            return jsonify({'error': '该QQ号已使用过一次账号迁移，每个QQ号仅支持迁移一次'}), 409
+        migrated_user = copy.deepcopy(old_user)
+        migrated_user['username'] = new_username
+        migrated_user['email'] = new_email
+        migrated_user['email_verified'] = True
+        migrated_user['email_verified_at'] = int(time.time() * 1000)
+        migrated_user['email_changed'] = False
+        migrated_user['email_changed_at'] = 0
+        migrated_user['old_email'] = ''
+        migrated_user['login_token'] = ''
+        migrated_user['login_token_issued_at'] = 0
+        if migrated_user.get('github_id'):
+            for other_name, other_data in users.items():
+                if other_name != old_username and other_data.get('github_id') == migrated_user['github_id']:
+                    return jsonify({'error': 'GitHub绑定信息冲突，请联系客服处理'}), 409
+        snap = None
+        try:
+            snap = _snapshot_migration_stores(old_username, new_username)
+            _rename_user_references(old_username, new_username)
+            game.migrate_game_runtime_state(old_username, new_username)
+            users[new_username] = migrated_user
+            del users[old_username]
+            save_users()
+            invalidate_user_caches(old_username)
+            invalidate_user_caches(new_username)
+            _record_account_migration_qq(migrated_user, old_username, new_username)
+            record['used'] = True
+            record['completed_at'] = int(time.time())
+            save_data(ACCOUNT_MIGRATIONS_FILE, account_migrations)
+        except Exception as e:
+            log.exception('账号数据迁移失败: %s', e)
+            if snap is not None:
+                try:
+                    _restore_migration_stores(snap, old_username, new_username)
+                except Exception as re:
+                    log.exception('迁移回滚失败: %s', re)
+            return jsonify({'error': '迁移失败，已回滚，原账号与游戏数据未改动，请联系管理员'}), 500
+    session.clear()
+    response = jsonify({'success': True, 'message': '账号数据迁移成功，原账号已注销，请使用新用户名和邮箱重新登录'})
+    response.delete_cookie('session')
+    response.delete_cookie('csrf_token')
+    return response
+
 
 @app.route('/api/refund/verify-info', methods=['GET'])
 @limiter.limit('30 per minute')
@@ -11861,9 +13206,7 @@ def proxy_music_search():
     q = request.args.get('q', '').strip()
     if not q:
         return jsonify({'error': '缺少搜索关键词'}), 400
-    source = request.args.get('source', 'netease').strip() or 'netease'
-    if source not in ['netease', 'tencent', 'kugou', 'kuwo', 'baidu']:
-        source = 'netease'
+    source = _music_source(request.args.get('source', 'netease'))
     try:
         resp = requests.get(
             'http://localhost:8080/api/v1/music/search',
@@ -11878,24 +13221,81 @@ def proxy_music_search():
 @app.route('/api/music/url', methods=['GET'])
 @login_required
 def proxy_music_url():
-    song_id = request.args.get('id', '')
+    song_id = request.args.get('id', '').strip()
     if not song_id:
         return jsonify({'error': '缺少歌曲ID'}), 400
+    source = _music_source(request.args.get('source', 'netease'))
+    params = {'source': source, 'id': song_id}
+    params.update(_music_song_params())
     try:
         resp = requests.get(
             'http://localhost:8080/api/v1/music/url',
-            params={'source': 'netease', 'id': song_id},
-            timeout=8
+            params=params,
+            timeout=10
         )
         return jsonify(resp.json()), resp.status_code
     except Exception as e:
         log.error(f'Music url proxy error: {e}')
         return jsonify({'error': '音乐服务暂不可用'}), 502
 
+
+@app.route('/api/music/stream', methods=['GET'])
+@login_required
+def proxy_music_stream():
+    song_id = request.args.get('id', '').strip()
+    if not song_id:
+        return jsonify({'error': '缺少歌曲ID'}), 400
+    source = _music_source(request.args.get('source', 'netease'))
+    params = {'source': source, 'id': song_id}
+    params.update(_music_song_params())
+
+    headers = {'Accept-Encoding': 'identity'}
+    range_header = request.headers.get('Range')
+    if range_header:
+        headers['Range'] = range_header
+
+    try:
+        upstream = requests.get(
+            'http://localhost:8080/api/v1/music/stream',
+            params=params,
+            headers=headers,
+            stream=True,
+            timeout=(5, 30)
+        )
+    except Exception as e:
+        log.error(f'Music stream proxy error: {e}')
+        return jsonify({'error': '音乐服务暂不可用'}), 502
+
+    if upstream.status_code >= 400:
+        upstream.close()
+        log.error(f'Music stream upstream {upstream.status_code} for {source}/{song_id}')
+        return jsonify({'error': '该歌曲暂时无法播放'}), 502
+
+    def generate():
+        try:
+            for chunk in upstream.iter_content(chunk_size=64 * 1024):
+                if chunk:
+                    yield chunk
+        finally:
+            upstream.close()
+
+    response = make_response(generate())
+    response.status_code = upstream.status_code
+    for header in ('Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges'):
+        value = upstream.headers.get(header)
+        if value:
+            response.headers[header] = value
+    response.headers.setdefault('Content-Type', 'audio/mpeg')
+    response.headers.setdefault('Accept-Ranges', 'bytes')
+    response.headers['Cache-Control'] = 'private, max-age=600'
+    response.headers.pop('Content-Disposition', None)
+    response.direct_passthrough = True
+    return response
+
 @app.route('/api/music/playlist/recommend', methods=['GET'])
 @login_required
 def proxy_music_playlist_recommend():
-    source = request.args.get('source', 'kuwo')
+    source = _music_source(request.args.get('source', 'kuwo'), 'kuwo')
     page = request.args.get('page', 1, type=int)
     limit = request.args.get('limit', 12, type=int)
     if limit < 1:
@@ -11916,7 +13316,7 @@ def proxy_music_playlist_recommend():
 @app.route('/api/music/playlist/detail', methods=['GET'])
 @login_required
 def proxy_music_playlist_detail():
-    source = request.args.get('source', 'kuwo')
+    source = _music_source(request.args.get('source', 'kuwo'), 'kuwo')
     playlist_id = request.args.get('id', '').strip()
     if not playlist_id:
         return jsonify({'error': '缺少歌单ID'}), 400
@@ -11934,14 +13334,16 @@ def proxy_music_playlist_detail():
 @app.route('/api/music/lyric', methods=['GET'])
 @login_required
 def proxy_music_lyric():
-    source = request.args.get('source', 'netease')
+    source = _music_source(request.args.get('source', 'netease'))
     song_id = request.args.get('id', '').strip()
     if not song_id:
         return jsonify({'error': '缺少歌曲ID'}), 400
+    params = {'source': source, 'id': song_id}
+    params.update(_music_song_params())
     try:
         resp = requests.get(
             'http://localhost:8080/api/v1/music/lyric',
-            params={'source': source, 'id': song_id},
+            params=params,
             timeout=8
         )
         result = resp.json()
@@ -14552,6 +15954,10 @@ def login_page():
 def mall_page():
     return send_from_directory('public', 'mall.html')
 
+@app.route('/scratch.html')
+def scratch_page():
+    return send_from_directory('public', 'scratch.html')
+
 @app.route('/refund.html')
 def refund_page():
     return send_from_directory('public', 'refund.html')
@@ -14595,6 +16001,10 @@ def mail_page():
 @app.route('/feedback.html')
 def feedback_page():
     return send_from_directory('public', 'feedback.html')
+
+@app.route('/account/migrate/verify')
+def account_migrate_verify_page():
+    return send_from_directory('public', 'account_migrate_verify.html')
 
 @app.route('/refund/verify')
 def refund_verify_page():
@@ -14643,6 +16053,10 @@ def signal_handler(signum, frame):
     log.info('正在优雅关闭服务器...')
     try:
         task_scheduler.stop()
+    except Exception:
+        pass
+    try:
+        _nav_engine_stop.set()
     except Exception:
         pass
     try:
@@ -14727,6 +16141,7 @@ if __name__ == '__main__':
     try:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(cert_file, key_file)
+        start_nav_engine()
         app.run(host='0.0.0.0', port=3000, debug=False, ssl_context=context)
     except BrokenPipeError:
         print("连接中断，忽略错误")

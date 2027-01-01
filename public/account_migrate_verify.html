@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>账号数据迁移验证</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:24px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#eef2ff,#f4f7fb);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#263238}.panel{width:100%;max-width:480px;background:#fff;border:1px solid #e7ebf2;border-radius:20px;padding:30px;box-shadow:0 18px 55px rgba(35,55,90,.1)}h1{font-size:23px;margin:0 0 10px;text-align:center}.sub{font-size:14px;color:#718096;line-height:1.7;text-align:center;margin-bottom:22px}.info{background:#f7f9fc;border-radius:12px;padding:14px 16px;font-size:14px;line-height:2;margin-bottom:18px}.info b{color:#4056b5;overflow-wrap:anywhere}.input{width:100%;padding:14px;border:1px solid #d9dfeb;border-radius:11px;font-size:16px;outline:none}.input:focus{border-color:#6479db;box-shadow:0 0 0 3px rgba(100,121,219,.12)}.code-row{display:flex;gap:10px}.code-row .input{min-width:0;flex:1;text-align:center;letter-spacing:5px}.btn{border:0;border-radius:11px;padding:13px 16px;background:#5865d8;color:white;font-weight:650;font-size:14px;cursor:pointer}.btn:disabled{opacity:.55;cursor:not-allowed}.send{white-space:nowrap}.confirm{width:100%;margin-top:14px}.message{min-height:24px;text-align:center;font-size:13px;margin-top:16px;line-height:1.6}.success{color:#16834a}.error{color:#d14343}.foot{font-size:12px;color:#98a2b3;text-align:center;margin-top:20px;line-height:1.6}@media(max-width:420px){.panel{padding:22px}.code-row{flex-direction:column}.send{width:100%}}
+</style>
+</head>
+<body>
+<div class="panel">
+<h1>账号数据迁移验证</h1>
+<div class="sub">请确认迁移信息，并使用新邮箱收到的验证码完成迁移。</div>
+<div class="info" id="migrationInfo">正在加载迁移信息...</div>
+<div class="code-row">
+<input class="input" id="migrationCode" inputmode="numeric" maxlength="6" placeholder="新邮箱验证码" autocomplete="one-time-code">
+<button class="btn send" id="sendMigrationCode">发送验证码</button>
+</div>
+<button class="btn confirm" id="confirmMigration">确认迁移并注销原账号</button>
+<div class="message" id="migrationMessage"></div>
+<div class="foot">验证链接有效期为30分钟。迁移成功后，原账号将无法继续登录。</div>
+</div>
+<script>
+(function(){
+var params=new URLSearchParams(location.search);
+var token=params.get('token')||'';
+var csrfToken='';
+var info=null;
+var message=document.getElementById('migrationMessage');
+var infoBox=document.getElementById('migrationInfo');
+var sendBtn=document.getElementById('sendMigrationCode');
+var confirmBtn=document.getElementById('confirmMigration');
+function show(text,type){message.textContent=text;message.className='message '+(type||'');}
+async function getCsrf(){
+var r=await fetch('/api/csrf-token',{credentials:'same-origin'});
+var d=await r.json();
+if(!r.ok||!d.csrf_token)throw new Error(d.error||'无法初始化安全验证');
+csrfToken=d.csrf_token;
+}
+async function post(url,data){
+if(!csrfToken)await getCsrf();
+var r=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},body:JSON.stringify(data)});
+var d=await r.json();
+if(!r.ok)throw new Error(d.error||'请求失败');
+return d;
+}
+async function init(){
+if(!token){infoBox.textContent='迁移链接缺少验证凭证，请从原邮箱中的邮件链接进入。';sendBtn.disabled=true;confirmBtn.disabled=true;return;}
+try{
+var r=await fetch('/api/account-migration/info?token='+encodeURIComponent(token),{credentials:'same-origin'});
+var d=await r.json();
+if(!r.ok)throw new Error(d.error||'迁移申请无效');
+info=d;
+infoBox.innerHTML='原账号：<b></b><br>新用户名：<b></b><br>新邮箱：<b></b><br>剩余有效时间：<b></b>';
+var fields=infoBox.querySelectorAll('b');
+fields[0].textContent=d.old_username;
+fields[1].textContent=d.new_username;
+fields[2].textContent=d.new_email;
+fields[3].textContent=Math.ceil(d.expires_in/60)+'分钟';
+}catch(e){infoBox.textContent=e.message;sendBtn.disabled=true;confirmBtn.disabled=true;}
+}
+sendBtn.addEventListener('click',async function(){
+sendBtn.disabled=true;show('正在向新邮箱发送验证码...');
+try{var d=await post('/api/account-migration/send-code',{token:token});show(d.message||'验证码已发送','success');var left=60;sendBtn.textContent=left+'s';var timer=setInterval(function(){left--;sendBtn.textContent=left+'s';if(left<=0){clearInterval(timer);sendBtn.disabled=false;sendBtn.textContent='重新发送';}},1000);}
+catch(e){show(e.message,'error');sendBtn.disabled=false;}
+});
+confirmBtn.addEventListener('click',async function(){
+var code=document.getElementById('migrationCode').value.trim();
+if(!/^\d{6}$/.test(code)){show('请输入6位数字验证码','error');return;}
+confirmBtn.disabled=true;show('正在验证并迁移账号数据，请勿关闭页面...');
+try{var d=await post('/api/account-migration/confirm',{token:token,code:code});show(d.message||'迁移成功','success');sendBtn.disabled=true;document.getElementById('migrationCode').disabled=true;setTimeout(function(){location.href='/login.html';},2500);}
+catch(e){show(e.message,'error');confirmBtn.disabled=false;}
+});
+init();
+})();
+</script>
+</body>
+</html>

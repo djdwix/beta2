@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from email.utils import formataddr
 from datetime import datetime
+from html import escape
 import base64
 from concurrent.futures import ThreadPoolExecutor
 
@@ -396,7 +397,8 @@ def build_verification_email_html(username, code, expire_minutes, purpose="验�
         "注册": "邮箱注册",
         "重置密码": "重置密码",
         "注销": "账号注销",
-        "重置支付密码": "重置支付密码"
+        "重置支付密码": "重置支付密码",
+        "账号迁移": "账号迁移验证"
     }
     purpose_label = purpose_map.get(purpose, purpose)
     
@@ -678,7 +680,8 @@ def send_verification_code(email, username=None, purpose="验证"):
         "注册": "邮箱注册",
         "重置密码": "重置密码",
         "注销": "账号注销",
-        "重置支付密码": "重置支付密码"
+        "重置支付密码": "重置支付密码",
+        "账号迁移": "账号迁移验证"
     }
     purpose_label = purpose_map.get(purpose, purpose)
 
@@ -1209,6 +1212,58 @@ def send_refund_verification_email(username, to_email, order, refund_points, tok
 </html>
 """
     return _send_email_sync(to_email, subject, text_body, html_body=html_body)
+
+def send_account_migration_email(old_username, old_email, new_username, new_email, token):
+    """发送账号数据迁移验证邮件（发送到原账号邮箱），参考退款验证邮件样式"""
+    if not SMTP_EMAIL or not SMTP_PASSWORD:
+        logger.error("SMTP配置不完整，无法发送账号迁移验证邮件")
+        return False, "邮件服务配置不完整"
+
+    if not old_email:
+        return False, "原账号未绑定邮箱"
+
+    verify_link = f"{SERVER_BASE_URL}/account/migrate/verify?token={token}"
+    subject = "账号数据迁移验证"
+
+    html_body = f"""
+    <div style="max-width:580px;margin:0 auto;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;background:#f6fbf7;border-radius:16px;overflow:hidden;border:1px solid #d9efe1">
+      <div style="background:linear-gradient(135deg,#4caf50 0%,#2e7d32 100%);padding:28px 24px;text-align:center;color:#ffffff">
+        <div style="font-size:20px;font-weight:700;letter-spacing:1px">账号数据迁移验证</div>
+        <div style="margin-top:8px;font-size:13px;opacity:.9">请确认是否将账号数据迁移至新账号</div>
+      </div>
+      <div style="padding:28px 24px;color:#24402c;font-size:14px;line-height:1.8">
+        <p style="margin:0 0 12px">您好，<b>{escape(old_username or '')}</b>：</p>
+        <p style="margin:0 0 12px">您正在申请将原账号数据迁移至新账号：</p>
+        <div style="background:#ffffff;border:1px solid #d9efe1;border-radius:10px;padding:14px 16px;margin:14px 0">
+          <div>原账号：<b>{escape(old_username or '')}</b></div>
+          <div>新账号：<b>{escape(new_username or '')}</b></div>
+          <div>新账号邮箱：<b>{escape(new_email or '')}</b></div>
+        </div>
+        <p style="margin:0 0 16px">请点击下方按钮进入验证页面。进入页面后，系统会向<b>新账号邮箱</b>发送一次验证码，输入验证码即可完成迁移；迁移成功后原账号将自动注销并不可登录。</p>
+        <div style="text-align:center;margin:22px 0">
+          <a href="{verify_link}" style="display:inline-block;background:#2e7d32;color:#ffffff;text-decoration:none;padding:13px 30px;border-radius:10px;font-weight:600">前往验证迁移</a>
+        </div>
+        <p style="margin:0 0 8px;font-size:12px;color:#6b8a76">如果按钮无法点击，请复制以下链接到浏览器打开：</p>
+        <p style="margin:0 0 16px;font-size:12px;word-break:break-all;color:#2e7d32">{verify_link}</p>
+        <p style="margin:0;font-size:12px;color:#6b8a76">此验证链接 <b>30 分钟</b>内有效。如果这不是您本人的操作，请忽略本邮件，您的账号不会受到影响。</p>
+      </div>
+    </div>
+    """
+
+    body = (f"您好，{old_username}：\n\n您正在申请将原账号数据迁移至新账号 {new_username}。\n"
+            f"请访问以下链接完成验证：\n{verify_link}\n\n"
+            f"验证链接 30 分钟内有效。如非本人操作，请忽略本邮件。")
+
+    try:
+        ok = _send_email_sync(old_email, subject, body, html_body=html_body)
+        if ok:
+            logger.info("账号迁移验证邮件已发送至 %s", old_email)
+            return True, "验证邮件已发送至原账号邮箱"
+        return False, "验证邮件发送失败"
+    except Exception as e:
+        logger.error("发送账号迁移验证邮件失败: %s", e)
+        return False, f"验证邮件发送失败: {e}"
+
 
 def send_attendance_log_email(username, user_email, total_days, consecutive_days,
                               attendance_time, ip_prefix, attendance_token,

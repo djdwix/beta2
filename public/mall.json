@@ -90,6 +90,19 @@
             "apiEndpoint": "/api/buy-premium-boost-code",
             "responseKey": "premiumboostCode",
             "productNumber": "SN-PMB-2026-000011"
+        },
+        {
+            "id": "scratch_code",
+            "name": "🎫 刮刮乐",
+            "description": "刮开20个幸运格子，数字与上方中奖号码一致即可领奖，最高88888积分自动存入理财钱包",
+            "warning": "⚠️ 单日限购1次 | 不可退款 | 20格全部刮开后自动发放奖励",
+            "recycleInfo": "💰 不可回收 | 不可退款",
+            "price": 888,
+            "plPrice": false,
+            "type": "scratch",
+            "apiEndpoint": "/api/buy-scratch-code",
+            "responseKey": "scratchCode",
+            "productNumber": "SN-SCR-2026-00012"
         }
     ]
 }

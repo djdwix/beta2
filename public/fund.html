@@ -117,13 +117,34 @@
         .sell-single-btn:not(:disabled):hover{transform:scale(1.05)}
         .sell-single-btn:disabled{opacity:0.6;cursor:not-allowed}
         .nav-holdings-empty{text-align:center;color:#bbb;padding:30px;font-size:13px}
+        .nav-monitor{background:linear-gradient(145deg,#f7f9ff 0%,#eef3ff 100%);border:1px solid #dfe7fb;border-radius:18px;padding:18px 20px;margin-bottom:24px;box-shadow:0 6px 18px rgba(52,152,219,0.07)}
+        .nav-monitor .monitor-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+        .nav-monitor .monitor-title{font-size:16px;font-weight:700;color:#2c3e50}
+        .nav-monitor .monitor-title i{color:#3498db;margin-right:6px}
+        .nav-monitor .monitor-sub{font-size:12px;color:#8a94a6;margin-top:4px}
+        .nav-monitor .monitor-price-wrap{text-align:right}
+        .nav-monitor .monitor-price{font-size:30px;line-height:1;font-weight:800;color:#2c3e50;letter-spacing:0.5px}
+        .nav-monitor .monitor-change{font-size:13px;font-weight:700;margin-top:6px;color:#888}
+        .nav-monitor .monitor-change.up{color:#e74c3c}
+        .nav-monitor .monitor-change.down{color:#27ae60}
+        .nav-monitor .monitor-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+        .nav-monitor .monitor-stats>div{background:rgba(255,255,255,0.78);border:1px solid #e7edf9;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:3px}
+        .nav-monitor .monitor-stats span{font-size:11px;color:#8a94a6}
+        .nav-monitor .monitor-stats b{font-size:14px;color:#2c3e50}
+        .nav-monitor .monitor-event{font-size:12px;font-weight:600;padding:8px 12px;border-radius:10px;background:#eef3fb;color:#5b6b84;border-left:4px solid #95a5a6;margin-bottom:12px}
+        .nav-monitor .monitor-event.good{background:#eafaf1;color:#1e8449;border-left-color:#27ae60}
+        .nav-monitor .monitor-event.spread{background:#fdf1e8;color:#b9770e;border-left-color:#f39c12}
+        .nav-monitor .monitor-event.crash{background:#fdecec;color:#c0392b;border-left-color:#e74c3c}
+        .nav-monitor .monitor-chart-wrap{position:relative;height:190px;background:rgba(255,255,255,0.7);border:1px solid #e7edf9;border-radius:14px;padding:8px 8px 4px;overflow:hidden}
+        .nav-monitor #navMonitorChart{width:100%;height:100%;display:block}
+        .nav-monitor .monitor-axis{display:flex;justify-content:space-between;font-size:11px;color:#9aa5b5;margin-top:6px;padding:0 2px}
         .error-boundary{background:#fef2f2;border:2px solid #fecaca;border-radius:16px;padding:20px;margin-bottom:20px;text-align:center;display:none}
         .error-boundary .error-icon{font-size:48px;color:#dc2626;margin-bottom:12px}
         .error-boundary .error-title{font-size:18px;font-weight:700;color:#dc2626;margin-bottom:8px}
         .error-boundary .error-desc{font-size:14px;color:#666;margin-bottom:16px}
         .error-boundary .retry-btn{padding:10px 32px;background:#dc2626;color:white;border:none;border-radius:40px;font-size:14px;font-weight:600;cursor:pointer;transition:all 0.3s}
         .error-boundary .retry-btn:hover{background:#b91c1c;transform:translateY(-2px);box-shadow:0 4px 12px rgba(220,38,38,0.3)}
-        @media(max-width:600px){.fund-container{padding:20px}.fund-actions{grid-template-columns:1fr}.fund-summary{grid-template-columns:1fr 1fr}.fund-header{flex-direction:column;text-align:center}.fund-rate-section{flex-direction:column;text-align:center}.fund-rate-section .rate-info{justify-content:center}.fund-tabs{justify-content:center}.fund-tabs .tab{font-size:12px;padding:6px 14px}}
+        @media(max-width:600px){.fund-container{padding:20px}.fund-actions{grid-template-columns:1fr}.fund-summary{grid-template-columns:1fr 1fr}.fund-header{flex-direction:column;text-align:center}.fund-rate-section{flex-direction:column;text-align:center}.fund-rate-section .rate-info{justify-content:center}.fund-tabs{justify-content:center}.fund-tabs .tab{font-size:12px;padding:6px 14px}.nav-monitor .monitor-stats{grid-template-columns:1fr 1fr}.nav-monitor .monitor-price-wrap{text-align:left}}
         @media(max-width:400px){.fund-summary{grid-template-columns:1fr}.fund-actions .action-card .input-group{flex-direction:column}.fund-actions .action-card .input-group input{min-width:unset}.fund-actions .action-card .input-group button{width:100%}}
     </style>
 </head>
@@ -187,14 +208,35 @@
             </div>
             <div class="tab-content" id="tabNav">
                 <div class="fund-summary">
-                    <div class="stat-card"><div class="label">📊 当前净值</div><div class="value blue" id="navCurrentPrice">0.0000</div><div class="sub" id="navUpdateTime">更新中...</div></div>
+                    <div class="stat-card"><div class="label">📊 当前净值</div><div class="value blue" id="navCurrentPrice">0.00</div><div class="sub" id="navUpdateTime">更新中...</div></div>
                     <div class="stat-card"><div class="label">📈 持有份额</div><div class="value" id="navHoldings" style="color:#3498db;">0.00</div><div class="sub">份</div></div>
                     <div class="stat-card"><div class="label">💰 持仓市值</div><div class="value gold" id="navMarketValue">0.00</div><div class="sub">积分</div></div>
                     <div class="stat-card"><div class="label">📊 预计盈亏</div><div class="value" id="navProfit">0.00</div><div class="sub" id="navProfitLabel">未实现盈亏</div></div>
                 </div>
                 <div class="fund-rate-section">
-                    <div class="rate-info"><span class="rate-label">当前净值</span><span class="rate-value" id="navRateDisplay" style="color:#3498db;">0.0000</span><span class="rate-range">范围 0.0018 ~ 0.5768</span></div>
+                    <div class="rate-info"><span class="rate-label">当前净值</span><span class="rate-value" id="navRateDisplay" style="color:#3498db;">0.00</span><span class="rate-range" id="navDailyRange">今日区间 --</span></div>
                     <div class="next-update" id="navNextUpdateDisplay">下次更新：--:--:--</div>
+                </div>
+                <div class="nav-monitor" id="navMonitor">
+                    <div class="monitor-head">
+                        <div>
+                            <div class="monitor-title"><i class="fas fa-chart-line"></i> NAV实时监控</div>
+                            <div class="monitor-sub" id="navMonitorDate">每120秒自动刷新净值</div>
+                        </div>
+                        <div class="monitor-price-wrap">
+                            <div class="monitor-price" id="navMonitorPrice">0.00</div>
+                            <div class="monitor-change" id="navMonitorChange">+0.00 (+0.00%)</div>
+                        </div>
+                    </div>
+                    <div class="monitor-stats">
+                        <div><span>今日最高</span><b id="navMonitorHigh">0.00</b></div>
+                        <div><span>今日最低</span><b id="navMonitorLow">0.00</b></div>
+                        <div><span>今日开盘</span><b id="navMonitorOpen">0.00</b></div>
+                        <div><span>更新倒计时</span><b id="navMonitorCountdown">--:--</b></div>
+                    </div>
+                    <div class="monitor-event" id="navMonitorEvent">当前无随机事件</div>
+                    <div class="monitor-chart-wrap"><canvas id="navMonitorChart"></canvas></div>
+                    <div class="monitor-axis"><span id="navChartStart">--</span><span>实时走势</span><span id="navChartEnd">--</span></div>
                 </div>
                 <div class="fund-actions">
                     <div class="action-card">
@@ -219,7 +261,7 @@
                             <div class="tier-row"><span class="tier-range">35% ~ 50%</span><span class="tier-rate">18%</span></div>
                             <div class="tier-row"><span class="tier-range">&gt; 50%</span><span class="tier-rate high">20% (最高)</span></div>
                         </div>
-                        <div class="warning-tip danger"><i class="fas fa-exclamation-circle"></i> 申购当天不得进行赎回操作，请于次日00:00后再试</div>
+                        <div class="warning-tip danger"><i class="fas fa-exclamation-circle"></i> 亏损超过65%将触发强制平仓，持仓积分自动清零</div>
                     </div>
                 </div>
                 <div style="margin-top:16px;">
@@ -455,12 +497,182 @@
             }
         }
 
+        var navMonitorTimer = null;
+        var navCountdownTimer = null;
+
+        function formatNav(value) {
+            return Number(value || 0).toFixed(2);
+        }
+
+        function drawNavChart(points) {
+            var canvas = document.getElementById('navMonitorChart');
+            if (!canvas) return;
+            var wrap = canvas.parentElement;
+            var width = wrap ? wrap.clientWidth - 16 : canvas.clientWidth;
+            var height = wrap ? wrap.clientHeight - 12 : canvas.clientHeight;
+            if (width <= 0 || height <= 0) return;
+            var dpr = window.devicePixelRatio || 1;
+            canvas.width = Math.round(width * dpr);
+            canvas.height = Math.round(height * dpr);
+            var ctx = canvas.getContext('2d');
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, width, height);
+            var padLeft = 6;
+            var padRight = 6;
+            var padTop = 14;
+            var padBottom = 10;
+            var chartW = width - padLeft - padRight;
+            var chartH = height - padTop - padBottom;
+            ctx.strokeStyle = 'rgba(52,152,219,0.10)';
+            ctx.lineWidth = 1;
+            for (var i = 0; i <= 4; i++) {
+                var gy = padTop + chartH * i / 4;
+                ctx.beginPath();
+                ctx.moveTo(padLeft, gy);
+                ctx.lineTo(padLeft + chartW, gy);
+                ctx.stroke();
+            }
+            if (!points || points.length === 0) {
+                ctx.fillStyle = '#9aa5b5';
+                ctx.font = '12px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('暂无净值走势', width / 2, height / 2);
+                return;
+            }
+            var values = points.map(function (p) { return Number(p.nav) || 0; });
+            var minV = Math.min.apply(null, values);
+            var maxV = Math.max.apply(null, values);
+            if (minV === maxV) {
+                var pad = Math.max(0.5, minV * 0.01);
+                minV -= pad;
+                maxV += pad;
+            } else {
+                var span = maxV - minV;
+                minV -= span * 0.12;
+                maxV += span * 0.12;
+            }
+            var xFor = function (idx) {
+                if (points.length === 1) return padLeft + chartW / 2;
+                return padLeft + chartW * idx / (points.length - 1);
+            };
+            var yFor = function (v) {
+                return padTop + chartH - (v - minV) / (maxV - minV) * chartH;
+            };
+            var lastVal = values[values.length - 1];
+            var firstVal = values[0];
+            var rising = lastVal >= firstVal;
+            var lineColor = rising ? '#e74c3c' : '#27ae60';
+            var fillTop = rising ? 'rgba(231,76,60,0.22)' : 'rgba(39,174,96,0.22)';
+            var fillBottom = rising ? 'rgba(231,76,60,0.01)' : 'rgba(39,174,96,0.01)';
+            var gradient = ctx.createLinearGradient(0, padTop, 0, padTop + chartH);
+            gradient.addColorStop(0, fillTop);
+            gradient.addColorStop(1, fillBottom);
+            ctx.beginPath();
+            points.forEach(function (p, idx) {
+                var px = xFor(idx);
+                var py = yFor(values[idx]);
+                if (idx === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            });
+            ctx.lineTo(xFor(points.length - 1), padTop + chartH);
+            ctx.lineTo(xFor(0), padTop + chartH);
+            ctx.closePath();
+            ctx.fillStyle = gradient;
+            ctx.fill();
+            ctx.beginPath();
+            points.forEach(function (p, idx) {
+                var px = xFor(idx);
+                var py = yFor(values[idx]);
+                if (idx === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            });
+            ctx.strokeStyle = lineColor;
+            ctx.lineWidth = 2;
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.stroke();
+            var lastX = xFor(points.length - 1);
+            var lastY = yFor(lastVal);
+            ctx.beginPath();
+            ctx.arc(lastX, lastY, 4, 0, Math.PI * 2);
+            ctx.fillStyle = lineColor;
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(lastX, lastY, 7, 0, Math.PI * 2);
+            ctx.strokeStyle = fillTop;
+            ctx.lineWidth = 4;
+            ctx.stroke();
+        }
+
+        function updateNavMonitorCountdown() {
+            var el = document.getElementById('navMonitorCountdown');
+            if (!el) return;
+            if (!navData || !navData.next_update) {
+                el.textContent = '--:--';
+                return;
+            }
+            var remain = Math.max(0, navData.next_update - Date.now());
+            var totalSeconds = Math.ceil(remain / 1000);
+            var minutes = Math.floor(totalSeconds / 60);
+            var seconds = totalSeconds % 60;
+            el.textContent = String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
+        }
+
+        function renderNavMonitor(data) {
+            document.getElementById('navMonitorPrice').textContent = formatNav(data.current_nav);
+            var change = Number(data.change || 0);
+            var changePercent = Number(data.change_percent || 0);
+            var changeEl = document.getElementById('navMonitorChange');
+            var sign = change > 0 ? '+' : '';
+            changeEl.textContent = sign + change.toFixed(2) + ' (' + sign + changePercent.toFixed(2) + '%)';
+            changeEl.className = 'monitor-change' + (change > 0 ? ' up' : change < 0 ? ' down' : '');
+            document.getElementById('navMonitorHigh').textContent = formatNav(data.daily_high);
+            document.getElementById('navMonitorLow').textContent = formatNav(data.daily_low);
+            document.getElementById('navMonitorOpen').textContent = formatNav(data.open_nav);
+            document.getElementById('navDailyRange').textContent = '今日区间 ' + formatNav(data.daily_low) + ' ~ ' + formatNav(data.daily_high);
+            document.getElementById('navMonitorDate').textContent = '更新于 ' + new Date(data.updated_at).toLocaleString('zh-CN') + ' · 每120秒自动刷新';
+            var eventEl = document.getElementById('navMonitorEvent');
+            var pending = data.pending_event;
+            if (pending && pending.label) {
+                eventEl.textContent = '随机事件：' + pending.label + ' · ' + pending.effect;
+                eventEl.className = 'monitor-event ' + (pending.type === 'positive' ? 'good' : pending.type === 'spread' ? 'spread' : 'crash');
+            } else if (data.last_event && data.last_event.label) {
+                eventEl.textContent = '最近事件：' + data.last_event.label + ' · ' + data.last_event.effect + '（净值 ' + formatNav(data.last_event.applied_nav) + '）';
+                eventEl.className = 'monitor-event ' + (data.last_event.type === 'positive' ? 'good' : data.last_event.type === 'spread' ? 'spread' : 'crash');
+            } else {
+                eventEl.textContent = '当前无随机事件，净值按行情自然波动';
+                eventEl.className = 'monitor-event';
+            }
+            var points = data.points || [];
+            drawNavChart(points);
+            if (points.length > 0) {
+                document.getElementById('navChartStart').textContent = new Date(points[0].t).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+                document.getElementById('navChartEnd').textContent = new Date(points[points.length - 1].t).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+            } else {
+                document.getElementById('navChartStart').textContent = '--';
+                document.getElementById('navChartEnd').textContent = '--';
+            }
+            updateNavMonitorCountdown();
+        }
+
+        function startNavMonitor() {
+            if (!navMonitorTimer) {
+                navMonitorTimer = setInterval(function () {
+                    if (document.hidden || currentTab !== 'nav') return;
+                    loadNavData();
+                }, 5000);
+            }
+            if (!navCountdownTimer) {
+                navCountdownTimer = setInterval(updateNavMonitorCountdown, 1000);
+            }
+        }
+
         async function loadNavData() {
             try {
                 var data = await apiRequest('/api/fund/nav/status');
                 navData = data;
-                document.getElementById('navCurrentPrice').textContent = data.current_nav.toFixed(4);
-                document.getElementById('navRateDisplay').textContent = data.current_nav.toFixed(4);
+                document.getElementById('navCurrentPrice').textContent = formatNav(data.current_nav);
+                document.getElementById('navRateDisplay').textContent = formatNav(data.current_nav);
                 document.getElementById('navHoldings').textContent = data.total_shares ? data.total_shares.toFixed(2) : '0.00';
                 document.getElementById('navHoldingsInfo').textContent = data.total_shares ? data.total_shares.toFixed(2) : '0.00';
                 document.getElementById('navMarketValue').textContent = data.market_value ? data.market_value.toFixed(2) : '0.00';
@@ -485,12 +697,9 @@
                     profitEl.style.color = '#888';
                     profitLabel.textContent = '暂无持仓';
                 }
-                var navDate = new Date(data.nav_date);
-                document.getElementById('navUpdateTime').textContent = '更新于：' + navDate.toLocaleString('zh-CN');
-                var nextNavUpdate = new Date(navDate);
-                nextNavUpdate.setDate(nextNavUpdate.getDate() + 1);
-                nextNavUpdate.setHours(0, 0, 0, 0);
-                document.getElementById('navNextUpdateDisplay').textContent = '下次更新：' + nextNavUpdate.toLocaleString('zh-CN');
+                document.getElementById('navUpdateTime').textContent = '更新于：' + new Date(data.updated_at).toLocaleString('zh-CN');
+                document.getElementById('navNextUpdateDisplay').textContent = '下次更新：' + new Date(data.next_update).toLocaleString('zh-CN');
+                renderNavMonitor(data);
                 renderNavHoldings(data.holdings || []);
                 updateNavPreview();
                 return data;
@@ -507,29 +716,22 @@
                 return;
             }
             var html = '';
-            var today = new Date();
-            var todayStart = new Date(today);
-            todayStart.setHours(0, 0, 0, 0);
-            var todayStartMs = todayStart.getTime();
-            var todayEnd = new Date(today);
-            todayEnd.setHours(23, 59, 59, 999);
-            var todayEndMs = todayEnd.getTime();
             holdings.forEach(function(item, index) {
                 var profitClass = item.profit > 0 ? 'positive' : (item.profit < 0 ? 'negative' : 'neutral');
                 var sign = item.profit >= 0 ? '+' : '';
                 var buyTime = item.buy_time || 0;
-                var isTodayBuy = (buyTime >= todayStartMs && buyTime <= todayEndMs);
-                var canSell = !isTodayBuy && item.shares > 0;
+                var canSell = item.shares > 0;
                 var sellDisabled = !canSell ? 'disabled' : '';
-                var sellText = isTodayBuy ? '今日申购' : '赎回';
+                var lossPercent = Number(item.loss_percent || 0);
+                var lossText = lossPercent > 0 ? ' | 亏损: ' + lossPercent.toFixed(2) + '%' : '';
                 html += '<div class="nav-holding-item">';
                 html += '<div class="info">';
-                html += '<div class="label">申购净值: ' + item.buy_nav.toFixed(4) + ' | 当前净值: ' + item.current_nav.toFixed(4) + ' | 申购时间: ' + new Date(buyTime).toLocaleString('zh-CN') + '</div>';
+                html += '<div class="label">申购净值: ' + item.buy_nav.toFixed(2) + ' | 当前净值: ' + item.current_nav.toFixed(2) + lossText + ' | 申购时间: ' + new Date(buyTime).toLocaleString('zh-CN') + '</div>';
                 html += '<div class="value">持有 ' + item.shares.toFixed(2) + ' 份</div>';
                 html += '</div>';
                 html += '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">';
                 html += '<div class="profit ' + profitClass + '">' + sign + item.profit.toFixed(2) + ' 积分</div>';
-                html += '<button class="sell-single-btn" data-index="' + index + '" data-shares="' + item.shares.toFixed(2) + '" ' + sellDisabled + ' style="padding:4px 16px;border:none;border-radius:20px;font-size:12px;font-weight:600;cursor:pointer;background:' + (canSell ? '#e74c3c' : '#95a5a6') + ';color:white;">' + sellText + '</button>';
+                html += '<button class="sell-single-btn" data-index="' + index + '" data-shares="' + item.shares.toFixed(2) + '" ' + sellDisabled + ' style="padding:4px 16px;border:none;border-radius:20px;font-size:12px;font-weight:600;cursor:pointer;background:' + (canSell ? '#e74c3c' : '#95a5a6') + ';color:white;">赎回</button>';
                 html += '</div>';
                 html += '</div>';
             });
@@ -556,11 +758,7 @@
                 await loadNavData();
                 await loadHistory();
             } catch (error) {
-                if (error.message && error.message.includes('申购当天不得进行赎回操作')) {
-                    showToast('⚠️ ' + error.message, 'warning');
-                } else {
-                    showToast('赎回失败: ' + error.message, 'error');
-                }
+                showToast('赎回失败: ' + error.message, 'error');
                 if (btn) { btn.disabled = false; btn.textContent = '赎回'; }
             }
         }
@@ -651,11 +849,11 @@
             }
             var html = '';
             records.forEach(function(record) {
-                var typeClass = record.type;
-                var typeLabels = { 'deposit': '存入', 'withdraw': '提取', 'interest': '收益', 'buy_nav': '申购', 'sell_nav': '赎回', 'refund': '退款' };
+                var typeClass = record.type === 'scratch_prize' ? 'deposit' : record.type;
+                var typeLabels = { 'deposit': '存入', 'withdraw': '提取', 'interest': '收益', 'buy_nav': '申购', 'sell_nav': '赎回', 'refund': '退款', 'scratch_prize': '刮刮乐中奖' };
                 var typeLabel = typeLabels[record.type] || record.type;
-                var amountClass = record.type === 'deposit' ? 'deposit' : record.type === 'withdraw' ? 'withdraw' : record.type === 'interest' ? 'interest' : record.type === 'buy_nav' ? 'buy_nav' : record.type === 'sell_nav' ? 'sell_nav' : record.type === 'refund' ? 'refund' : '';
-                var sign = (record.type === 'deposit' || record.type === 'interest' || record.type === 'buy_nav' || record.type === 'refund') ? '+' : '-';
+                var amountClass = record.type === 'scratch_prize' ? 'deposit' : record.type === 'deposit' ? 'deposit' : record.type === 'withdraw' ? 'withdraw' : record.type === 'interest' ? 'interest' : record.type === 'buy_nav' ? 'buy_nav' : record.type === 'sell_nav' ? 'sell_nav' : record.type === 'refund' ? 'refund' : '';
+                var sign = (record.type === 'deposit' || record.type === 'interest' || record.type === 'buy_nav' || record.type === 'refund' || record.type === 'scratch_prize') ? '+' : '-';
                 var time = new Date(record.timestamp).toLocaleString('zh-CN');
                 var amountDisplay = record.type === 'interest' ? record.amount.toFixed(4) : record.amount.toFixed(2);
                 html += '<div class="history-item">';
@@ -733,7 +931,7 @@
             input.disabled = true;
             try {
                 var data = await apiRequest('/api/fund/nav/buy', { method: 'POST', body: JSON.stringify({ amount: amount }) });
-                showToast('申购成功！获得 ' + data.shares.toFixed(2) + ' 份 (净值 ' + data.nav.toFixed(4) + ')', 'success');
+                showToast('申购成功！获得 ' + data.shares.toFixed(2) + ' 份 (净值 ' + data.nav.toFixed(2) + ')', 'success');
                 input.value = '';
                 await loadUserInfo();
                 await loadNavData();
@@ -763,11 +961,7 @@
                 await loadNavData();
                 await loadHistory();
             } catch (error) {
-                if (error.message && error.message.includes('申购当天不得进行赎回操作')) {
-                    showToast('⚠️ ' + error.message, 'warning');
-                } else {
-                    showToast('赎回失败: ' + error.message, 'error');
-                }
+                showToast('赎回失败: ' + error.message, 'error');
             } finally {
                 btn.disabled = false;
                 btn.textContent = '赎回';
@@ -800,6 +994,7 @@
             });
             document.getElementById('tab' + tabName.charAt(0).toUpperCase() + tabName.slice(1)).classList.add('active');
             if (tabName === 'nav') {
+                startNavMonitor();
                 loadNavData();
             }
         }
@@ -835,6 +1030,7 @@
                 await loadFundData();
                 await loadHistory();
                 await loadNavData();
+                startNavMonitor();
                 startAutoRefresh();
                 hideErrorBoundary();
             } catch (error) {
@@ -848,7 +1044,19 @@
             }
         }
 
+        window.addEventListener('resize', function() {
+            if (navData && navData.points) drawNavChart(navData.points);
+        });
+
         window.addEventListener('beforeunload', function() {
+            if (navMonitorTimer) {
+                clearInterval(navMonitorTimer);
+                navMonitorTimer = null;
+            }
+            if (navCountdownTimer) {
+                clearInterval(navCountdownTimer);
+                navCountdownTimer = null;
+            }
             if (refreshInterval) {
                 clearInterval(refreshInterval);
                 refreshInterval = null;

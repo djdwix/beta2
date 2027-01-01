@@ -457,7 +457,8 @@
             'makeup': 'makeup_code',
             'gamblers': 'gamblers_code',
             'box': 'box_code',
-            'premium_boost': 'premium_boost_code'
+            'premium_boost': 'premium_boost_code',
+            'scratch': 'scratch_code'
         };
 
         function getOrderIdFromUrl() {
@@ -1527,14 +1528,9 @@
             }
         });
 
-        document.getElementById('captchaInput').addEventListener('keypress', function(e) {
-            if (e.key === 'Enter') { document.getElementById('confirmCaptchaBtn').click(); }
-        });
-
         document.getElementById('captchaInput').addEventListener('input', function(e) {
             var value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
             e.target.value = value;
-            if (value.length === 6) { document.getElementById('confirmCaptchaBtn').click(); }
         });
 
         document.getElementById('copyDeliveredBtn').addEventListener('click', async function() {

@@ -1,7 +1,19 @@
 import random
 import time
 import json
+import copy
 from datetime import datetime, timedelta
+
+WELFARE_DISCOUNT_RATE = 0.6
+
+def is_welfare_period():
+    now = datetime.now()
+    return now.hour == 0 or (now.hour == 1 and now.minute < 30)
+
+def get_welfare_price(original_price):
+    if is_welfare_period():
+        return round(original_price * WELFARE_DISCOUNT_RATE, 2)
+    return original_price
 
 MEMBERSHIP_PRICE = 288.88
 NORMAL_MAX_PLAYS = 5
@@ -2172,7 +2184,7 @@ class GameManager:
                 min_name = MEMBERSHIP_TIERS.get(min_tier, {}).get('name', min_tier)
                 return False, f'该道具需要{min_name}及以上才能购买'
         user_data = self.users[username]
-        price = item_info['price']
+        price = get_welfare_price(item_info['price'])
         if user_data.get('totalPoints', 0) < price:
             return False, f'积分不足，需要{price}积分'
         user_data['totalPoints'] = round(user_data['totalPoints'] - price, 2)
@@ -4122,6 +4134,11 @@ class GameManager:
         items = []
         for item in ITEM_SHOP.values():
             item_copy = dict(item)
+            welfare_active = is_welfare_period()
+            item_copy['original_price'] = item.get('price', 0)
+            if welfare_active:
+                item_copy['price'] = get_welfare_price(item.get('price', 0))
+            item_copy['welfare_active'] = welfare_active
             if username:
                 if item.get('member_only', False):
                     if not is_game_member(self.users, username):
@@ -4331,3 +4348,105 @@ def init_game_manager(users_data, save_users_func, add_points_func, get_user_dat
 
 def get_game_manager():
     return game_manager
+
+# ========== 账号迁移：游戏数据绑定字段与运行时状态 ==========
+
+GAME_USER_DATA_KEYS = (
+    # 会员与资产
+    'membership', 'membership_coupons', 'revoke_history', 'gcoins',
+    # 统计与历史
+    'game_stats', 'game_history', 'win_streak', 'bonus_plays',
+    # 赛季
+    'season', 'season_history',
+    # 称号
+    'chosen_title',
+    # 卡牌 / 道具 / 效果
+    'cards', 'items', 'active_effects',
+    # 签到 / 宝箱 / 日常 / 成就领取状态（若存在则一并随 user deepcopy 迁移）
+    'checkin', 'checkin_data', 'chests', 'chest_data',
+    'daily_tasks', 'daily_first_win', 'daily_bonus',
+    'claimed_achievements', 'achievements_claimed',
+    # 进行中对局（持久化在 user 上）
+    'guess_state', 'rps_state', 'memory_state', 'whack_state',
+)
+
+GAME_RUNTIME_STATE_ATTRS = (
+    'guess_game_state',
+    'rps_game_state',
+    'memory_game_state',
+    'whack_game_state',
+)
+
+
+def list_game_user_bound_fields():
+    """返回用户对象上与游戏相关的字段名（用于迁移覆盖清单/审计）。"""
+    return list(GAME_USER_DATA_KEYS)
+
+
+def migrate_game_runtime_state(old_username, new_username):
+    """
+    将 GameManager 内存中以 username 为 key 的对局状态迁到新用户名。
+    若目标 key 已存在且非空，抛 ValueError（冲突）。
+    """
+    gm = get_game_manager()
+    if not gm:
+        return
+    for attr in GAME_RUNTIME_STATE_ATTRS:
+        d = getattr(gm, attr, None)
+        if not isinstance(d, dict):
+            continue
+        if old_username in d and new_username in d and d[new_username]:
+            raise ValueError(f'游戏运行时状态冲突: {attr} 已存在目标用户 {new_username}')
+        if old_username in d:
+            d[new_username] = d.pop(old_username)
+
+
+def snapshot_game_runtime_state(username):
+    """用于回滚：拷贝指定用户在 GameManager 中的内存态。"""
+    gm = get_game_manager()
+    if not gm:
+        return {}
+    snap = {}
+    for attr in GAME_RUNTIME_STATE_ATTRS:
+        d = getattr(gm, attr, None)
+        if isinstance(d, dict) and username in d:
+            snap[attr] = copy.deepcopy(d[username])
+    return snap
+
+
+def restore_game_runtime_state(username, snap):
+    """回滚：恢复某用户的 GameManager 内存态；snap 中不存在的 attr 则删除该 key。"""
+    gm = get_game_manager()
+    if not gm:
+        return
+    snap = snap or {}
+    for attr in GAME_RUNTIME_STATE_ATTRS:
+        d = getattr(gm, attr, None)
+        if not isinstance(d, dict):
+            continue
+        if attr in snap:
+            d[username] = copy.deepcopy(snap[attr])
+        else:
+            d.pop(username, None)
+
+
+def clear_game_runtime_state(username):
+    """清除指定用户在 GameManager 中的全部运行时对局状态。"""
+    gm = get_game_manager()
+    if not gm:
+        return
+    for attr in GAME_RUNTIME_STATE_ATTRS:
+        d = getattr(gm, attr, None)
+        if isinstance(d, dict):
+            d.pop(username, None)
+
+
+def precheck_game_runtime_conflicts(old_username, new_username):
+    """迁移前检查游戏运行时状态是否与目标用户名冲突。"""
+    gm = get_game_manager()
+    if not gm:
+        return
+    for attr in GAME_RUNTIME_STATE_ATTRS:
+        d = getattr(gm, attr, None)
+        if isinstance(d, dict) and old_username in d and new_username in d and d[new_username]:
+            raise ValueError(f'游戏运行时状态冲突: {attr}')
