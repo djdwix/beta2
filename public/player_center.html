@@ -132,7 +132,7 @@
         .coupon-btn{padding:6px 16px;background:#3498db;color:#fff;border:none;border-radius:20px;cursor:pointer;font-size:12px}
         .coupon-btn:hover{background:#2980b9}
         .coupon-btn:disabled{opacity:0.5;cursor:not-allowed}
-        .makeup-info{background:linear-gradient(135deg,#9b59b620,#8e44ad20);border-radius:16px;padding:12px 16px;margin-top:12px;border:1px solid rgba(155,89,182,0.2)}
+        .makeup-info{background:linear-gradient(135deg,#9b59b620,#8e44ad20);border-radius:16px;padding:12px 16px;margin-top:12px;border:1px solid rgba(155,89,182,0.2);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
         .makeup-info .label{font-size:13px;color:#9b59b6;font-weight:600}
         .makeup-info .value{font-size:14px;font-weight:700;color:#8e44ad}
         .error-boundary{background:#fef2f2;border:2px solid #fecaca;border-radius:16px;padding:20px;margin-bottom:20px;text-align:center;display:none}
@@ -196,12 +196,19 @@
                     <div class="info-row"><span class="info-label"><i class="fas fa-calendar-plus"></i> 注册时间</span><span class="info-value" id="displayCreatedAt">-</span></div>
                     <div class="info-row"><span class="info-label"><i class="fas fa-calendar-check"></i> 最近登录</span><span class="info-value" id="displayLastLogin">-</span></div>
                     <div class="info-row"><span class="info-label"><i class="fas fa-shield-alt"></i> 认证状态</span><span class="info-value" id="displayVerified">-</span></div>
-                    <div class="info-row"><span class="info-label"><i class="fas fa-calendar-day"></i> 补签卡使用次数</span><span class="info-value" id="displayMakeupUsed">0 / 3</span></div>
+                    <div class="info-row"><span class="info-label"><i class="fas fa-calendar-day"></i> 补签卡本月使用次数</span><span class="info-value" id="displayMakeupUsed">0 / 5</span></div>
                 </div>
                 <div class="coupon-section" style="margin-top:16px;">
                     <div class="coupon-title"><i class="fas fa-right-left"></i> 账号数据迁移</div>
                     <p style="font-size:13px;color:#777;margin:8px 0 12px;">可将当前账号的积分、订单、游戏及其他账号数据迁移至新的用户名和邮箱。迁移完成后，原账号将自动注销。每个QQ号仅支持迁移一次，且账号需先绑定QQ号。</p>
                     <button class="btn-primary" id="openAccountMigrationBtn" style="width:100%;">申请迁移账号数据</button>
+                </div>
+                <div class="coupon-section" style="margin-top:16px;">
+                    <div class="coupon-title"><i class="fas fa-broom"></i> 数据管理</div>
+                    <p style="font-size:13px;color:#777;margin:8px 0 12px;">清理账号名下不再需要的记录。积分、有效卡密、未使用优惠券和可退款订单不会被清理。</p>
+                    <div id="dataCleanList" style="font-size:13px;color:#555;">加载中...</div>
+                    <button class="btn-primary" id="cleanAllDataBtn" style="width:100%;margin-top:12px;">清理全部非必要数据</button>
+                    <div id="dataCleanMessage" style="font-size:13px;text-align:center;margin-top:8px;"></div>
                 </div>
                 <div class="coupon-section">
                     <div class="coupon-title"><i class="fas fa-ticket-alt"></i> 优惠券背包 <button class="coupon-btn" id="showCouponBtn" style="margin-left:auto;padding:4px 16px;background:#667eea;border-radius:40px;font-size:13px;">查看全部</button></div>
@@ -212,7 +219,7 @@
                         <div class="coupon-stat"><div class="label">指定商品券</div><div class="value" id="productCouponCount">0</div></div>
                     </div>
                 </div>
-                <div class="makeup-info"><span class="label"><i class="fas fa-calendar-day"></i> 补签卡使用情况</span><span class="value" id="makeupUsedDisplay">0 / 3</span></div>
+                <div class="makeup-info"><span class="label"><i class="fas fa-calendar-day"></i> 补签卡本月使用情况</span><span class="value" id="makeupUsedDisplay">0 / 5</span></div>
                 <div class="cdk-section">
                     <div class="cdk-title"><i class="fas fa-ticket-alt"></i> CDK礼包兑换</div>
                     <div class="cdk-input-group"><input type="text" id="cdkCode" placeholder="请输入CDK礼包码（小写字母+数字）" maxlength="32" autocomplete="off"><button id="exchangeCdkBtn">兑换</button></div>
@@ -837,6 +844,7 @@
                     await loadUserInfo(e);
                     await loadCoupons();
                     await updateMailBadge();
+                    await loadDataSummary();
                     updateEmailStatusDisplay();
                     isCheckingAuth = false;
                     return true;
@@ -895,8 +903,11 @@
             } else if (e.lastLoginDate !== undefined) r = e.lastLoginDate;
             document.getElementById('displayLastLogin').textContent = r;
             var makeupUsed = e.makeupUsedCount || 0;
-            document.getElementById('displayMakeupUsed').textContent = makeupUsed + ' / 3';
-            document.getElementById('makeupUsedDisplay').textContent = makeupUsed + ' / 3';
+            var makeupMax = e.makeupMaxCount || 5;
+            var makeupBuyLeft = e.makeupRemainingPurchases || 0;
+            var makeupActive = e.makeupActivePurchaseCount || 0;
+            document.getElementById('displayMakeupUsed').textContent = makeupUsed + ' / ' + makeupMax + ' 次';
+            document.getElementById('makeupUsedDisplay').textContent = '本月已用 ' + makeupUsed + '/' + makeupMax + ' 次 · 本月还可购 ' + makeupBuyLeft + ' 张 · 未过期未使用 ' + makeupActive + ' 张';
         }
 
         async function updatePointsDisplay() {
@@ -1037,6 +1048,63 @@
                 btn.disabled = false;
             }
         });
+
+        var dataCleanItems = [];
+        async function loadDataSummary() {
+            var box = document.getElementById('dataCleanList');
+            try {
+                var data = await apiRequest('/api/user/data/summary');
+                dataCleanItems = data.items || [];
+                renderDataSummary();
+            } catch (e) {
+                if (box) box.textContent = '数据加载失败：' + (e.message || '请稍后重试');
+            }
+        }
+        function renderDataSummary() {
+            var box = document.getElementById('dataCleanList');
+            if (!box) return;
+            if (!dataCleanItems.length) {
+                box.textContent = '暂无可清理数据';
+                document.getElementById('cleanAllDataBtn').disabled = true;
+                return;
+            }
+            box.innerHTML = '';
+            dataCleanItems.forEach(function(item) {
+                var row = document.createElement('div');
+                row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px dashed #eee;';
+                var label = document.createElement('span');
+                label.textContent = item.label + '（' + item.count + ' 条）';
+                label.style.color = item.count ? '#333' : '#999';
+                var btn = document.createElement('button');
+                btn.textContent = '清理';
+                btn.disabled = !item.count;
+                btn.style.cssText = 'border:none;background:#eef0ff;color:#4550e6;border-radius:20px;padding:3px 12px;font-size:12px;cursor:pointer;' + (item.count ? '' : 'opacity:.4;cursor:not-allowed;');
+                btn.addEventListener('click', function() { cleanUserData([item.key]); });
+                row.appendChild(label);
+                row.appendChild(btn);
+                box.appendChild(row);
+            });
+            document.getElementById('cleanAllDataBtn').disabled = dataCleanItems.every(function(i) { return !i.count; });
+        }
+        async function cleanUserData(categories) {
+            var msg = document.getElementById('dataCleanMessage');
+            if (!confirm('确认清理选中的数据？此操作不可恢复。')) return;
+            msg.textContent = '正在清理...';
+            msg.style.color = '#666';
+            try {
+                var res = await apiRequest('/api/user/data/clean', {
+                    method: 'POST',
+                    body: JSON.stringify({ categories: categories })
+                });
+                msg.textContent = res.message || '清理完成';
+                msg.style.color = '#2e7d32';
+                await loadDataSummary();
+            } catch (e) {
+                msg.textContent = e.message || '清理失败，请稍后重试';
+                msg.style.color = '#c0392b';
+            }
+        }
+        document.getElementById('cleanAllDataBtn').addEventListener('click', function() { cleanUserData('all'); });
 
     </script>
 </body>

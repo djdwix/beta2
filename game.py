@@ -70,8 +70,8 @@ SEASON_RANKS = [
 
 SEASON_CONFIG = {
     'base_season_number': 1,
-    'base_start_date': '2026-10-05',
-    'duration_days': 30,
+    'base_start_date': '2026-04-08',
+    'duration_days': 90,
     'score_rate': 0.10
 }
 
@@ -2026,9 +2026,9 @@ class GameManager:
             return
         win_streak = self.get_win_streak(username)
         tier = get_member_tier(self.users, username)
-        checkin = {}
-        chest = {}
-        daily_first = {}
+        checkin = self.get_checkin_status(username) or {}
+        chest = self.get_chest_status(username) or {}
+        daily_first = self.get_daily_first_win_status(username) or {}
         cards = self.get_user_cards(username)
         total_cards = 0
         sets_complete = {}
@@ -2048,8 +2048,6 @@ class GameManager:
                 target = 1
             if progress >= target:
                 unlocked[ach['id']] = {'unlocked_at': int(time.time() * 1000), 'reward_claimed': False}
-                gcoin_reward = ach.get('gcoin_reward', GCOIN_EARN_TABLE['achievement_unlock'])
-                add_gcoins(self.users, username, gcoin_reward, 'achievement_unlock')
                 changed = True
         if changed:
             self.save_users()
@@ -2066,9 +2064,9 @@ class GameManager:
         stats = self.get_user_game_stats(username)
         win_streak = self.get_win_streak(username)
         tier = get_member_tier(self.users, username)
-        checkin = {}
-        chest = {}
-        daily_first = {}
+        checkin = self.get_checkin_status(username) or {}
+        chest = self.get_chest_status(username) or {}
+        daily_first = self.get_daily_first_win_status(username) or {}
         cards = self.get_user_cards(username)
         total_cards = 0
         sets_complete = {}
@@ -2332,6 +2330,7 @@ class GameManager:
         gcoin_data = get_gcoin_data(self.users, username)
         season_status = self.get_season_status(username)
         return {
+            'qq_number': self.users.get(username, {}).get('qq_number', ''),
             'total_plays': total_plays,
             'total_wins': total_wins,
             'total_losses': max(0, total_plays - total_wins),
@@ -2388,9 +2387,17 @@ class GameManager:
         checkin['last_date'] = today
         checkin['claimed_today'] = True
         checkin['total_days'] = checkin.get('total_days', 0) + 1
-        add_gcoins(self.users, username, 10, 'checkin')
+        reward = 10
+        streak_bonus = 0
+        if checkin['consecutive_days'] % 7 == 0:
+            streak_bonus = int(GCOIN_EARN_TABLE.get('checkin_streak_7', 0))
+            reward += streak_bonus
+        add_gcoins(self.users, username, reward, 'checkin')
         self.save_users()
-        return True, '签到成功！获得10 G币', None
+        msg = f'签到成功！获得{reward} G币'
+        if streak_bonus:
+            msg += f'（含连续签到7天奖励{streak_bonus} G币）'
+        return True, msg, None
 
     def get_daily_first_win_status(self, username):
         if username not in self.users:
@@ -2405,7 +2412,16 @@ class GameManager:
             dfw['claimed'] = False
             dfw['last_date'] = today
             self.save_users()
-        return {'claimed': dfw.get('claimed', False), 'total_claimed': dfw.get('total_claimed', 0), 'reward': GCOIN_EARN_TABLE['daily_first_win']}
+        stats = self.get_user_game_stats(username) or {}
+        today_wins = int(stats.get('today_wins', 0))
+        claimed = bool(dfw.get('claimed', False))
+        return {
+            'claimed': claimed,
+            'available': (not claimed) and today_wins > 0,
+            'today_wins': today_wins,
+            'total_claimed': dfw.get('total_claimed', 0),
+            'reward': GCOIN_EARN_TABLE['daily_first_win']
+        }
 
     def claim_daily_first_win(self, username):
         if username not in self.users:
@@ -2420,6 +2436,9 @@ class GameManager:
             dfw['last_date'] = today
         if dfw.get('claimed', False):
             return False, '今日已领取首胜奖励'
+        stats = self.get_user_game_stats(username) or {}
+        if int(stats.get('today_wins', 0)) <= 0:
+            return False, '今日还没有获胜记录，赢下一局后再来领取'
         dfw['claimed'] = True
         dfw['total_claimed'] = dfw.get('total_claimed', 0) + 1
         dfw['last_date'] = today
@@ -2592,12 +2611,14 @@ class GameManager:
         max_plays = get_member_max_plays(self.users, username) + bonus_plays
         return max(0, max_plays - stats.get('today_plays', 0))
 
-    def record_play(self, username, won, points_earned, game_id='', check_achievements=True, gcoins_earned=0, is_consolation=False, is_drop=False):
+    def record_play(self, username, won, points_earned, game_id='', check_achievements=True, gcoins_earned=0, is_consolation=False, is_drop=False, amulet_refund=False):
         stats = self.get_user_game_stats(username)
         if not stats:
             return None
         stats['today_plays'] = stats.get('today_plays', 0) + 1
         stats['total_plays'] = stats.get('total_plays', 0) + 1
+        if amulet_refund and not won:
+            stats['today_plays'] = max(0, stats.get('today_plays', 0) - 1)
         if game_id:
             if 'game_plays' not in stats:
                 stats['game_plays'] = {}
@@ -2610,6 +2631,8 @@ class GameManager:
                     stats['game_wins'] = {}
                 stats['game_wins'][game_id] = stats['game_wins'].get(game_id, 0) + 1
         if gcoins_earned > 0:
+            stats['today_points'] = stats.get('today_points', 0) + gcoins_earned
+            stats['total_points_earned'] = stats.get('total_points_earned', 0) + gcoins_earned
             add_gcoins(self.users, username, gcoins_earned, f'game_win_{game_id}')
         self.save_users()
         if check_achievements:
@@ -2811,11 +2834,28 @@ class GameManager:
     def play_dice(self, username, bet_type='high', bet_value=7, reroll=False):
         if not self.can_play(username):
             return {'success': False, 'error': '今日游戏次数已达上限', 'remaining': 0}
+        valid_bets = {'high', 'low', 'over', 'under', 'odd', 'even', 'triple'}
+        if bet_type not in valid_bets:
+            return {'success': False, 'error': '无效的下注类型'}
+        try:
+            bet_value = int(bet_value)
+        except (TypeError, ValueError):
+            return {'success': False, 'error': '无效的下注点数'}
+        if bet_type in ('over', 'under') and not 3 <= bet_value <= 18:
+            return {'success': False, 'error': '点数阈值需在 3-18 之间'}
         if reroll:
             if not self.check_reroll(username, 'dice'):
                 return {'success': False, 'error': '没有可用的重投卡'}
-        player_dice = [random.randint(1, 6) for _ in range(3)]
-        ai_dice = [random.randint(1, 6) for _ in range(3)]
+        def roll_dice():
+            return [random.randint(1, 6) for _ in range(3)]
+        player_dice = roll_dice()
+        ai_dice = roll_dice()
+        rerolled = False
+        if reroll:
+            self.consume_reroll(username)
+            player_dice = roll_dice()
+            ai_dice = roll_dice()
+            rerolled = True
         player_total = sum(player_dice)
         ai_total = sum(ai_dice)
         if bet_type == 'high':
@@ -2834,8 +2874,6 @@ class GameManager:
             won = (player_dice[0] == player_dice[1] == player_dice[2])
         else:
             won = player_total > ai_total
-        if reroll:
-            self.consume_reroll(username)
         diff = abs(player_total - ai_total)
         is_triple = (player_dice[0] == player_dice[1] == player_dice[2])
         extra_data = {'diff': diff, 'username': username, 'triple': is_triple}
@@ -2843,18 +2881,15 @@ class GameManager:
         if won and is_triple:
             points = int(points * 2)
         final_points, bonus_message, streak, is_consolation = self.apply_streak_and_consolation(username, won, points, 'dice', extra_data)
-        if is_consolation:
-            won = True
         final_points, item_message = self.apply_active_items(username, won, final_points, 'dice')
         amulet_used = self.check_amulet(username, won)
-        self.record_play(username, won, 0, 'dice', check_achievements=False, gcoins_earned=final_points)
+        self.record_play(username, won, 0, 'dice', check_achievements=False, gcoins_earned=final_points, amulet_refund=amulet_used)
         self.add_game_history(username, 'dice', won, final_points, f'你{player_total} vs AI{ai_total}' + (' [豹子]' if is_triple else ''))
         self.update_season_tasks_progress(username, 'dice', won, final_points if not is_consolation else 0)
         season_result = self.add_season_score_from_win(username, final_points, is_drop=False, is_consolation=is_consolation)
         drops = self.roll_all_drops(username, 'dice', won)
         remaining = self.get_remaining_plays(username)
         if amulet_used:
-            remaining = remaining + 1
             bonus_message = (bonus_message + ' ' if bonus_message else '') + '🛡️ 护身符生效，本局不扣次数'
         user_data = self.users.get(username, {})
         bonus_plays = user_data.get('bonus_plays', 0)
@@ -2873,6 +2908,7 @@ class GameManager:
             'message': '🎉 你赢了！' + (' 豹子翻倍！' if is_triple and won else '') if won else '😔 你输了！',
             'diff': diff,
             'is_triple': is_triple,
+            'rerolled': rerolled,
             'win_streak': streak.get('current_win', 0),
             'lose_streak': streak.get('current_lose', 0),
             'bonus_message': (bonus_message + ' ' if bonus_message else '') + item_message,
@@ -2927,25 +2963,23 @@ class GameManager:
             won = False
         is_double = False
         if double:
-            if self.check_reroll(username, 'blackjack'):
-                self.consume_reroll(username)
+            current_effects = self.get_active_effects(username)
+            if 'double_card' in current_effects:
+                self.consume_effects(username, 'double_card', persist=False)
                 is_double = True
         points = self.calculate_points(won, 'blackjack', {'player_total': player_total, 'dealer_total': dealer_total, 'username': username})
         if won and is_double:
             points = points * 2
         final_points, bonus_message, streak, is_consolation = self.apply_streak_and_consolation(username, won, points, 'blackjack', {'player_total': player_total, 'dealer_total': dealer_total})
-        if is_consolation:
-            won = True
         final_points, item_message = self.apply_active_items(username, won, final_points, 'blackjack')
         amulet_used = self.check_amulet(username, won)
-        self.record_play(username, won, 0, 'blackjack', check_achievements=False, gcoins_earned=final_points)
+        self.record_play(username, won, 0, 'blackjack', check_achievements=False, gcoins_earned=final_points, amulet_refund=amulet_used)
         self.add_game_history(username, 'blackjack', won, final_points, f'你{player_total} vs 庄家{dealer_total}' + (' [双倍]' if is_double else '') + (' [保险]' if insurance_won else ''))
         self.update_season_tasks_progress(username, 'blackjack', won, final_points if not is_consolation else 0)
         season_result = self.add_season_score_from_win(username, final_points, is_drop=False, is_consolation=is_consolation)
         drops = self.roll_all_drops(username, 'blackjack', won)
         remaining = self.get_remaining_plays(username)
         if amulet_used:
-            remaining = remaining + 1
             bonus_message = (bonus_message + ' ' if bonus_message else '') + '🛡️ 护身符生效，本局不扣次数'
         user_data = self.users.get(username, {})
         bonus_plays = user_data.get('bonus_plays', 0)
@@ -3020,6 +3054,10 @@ class GameManager:
         state = self.guess_game_state[username]
         if not state.get('active', False):
             return {'success': False, 'error': '游戏已结束，请重新开始'}
+        try:
+            guess = int(guess)
+        except (TypeError, ValueError):
+            return {'success': False, 'error': '请输入有效的数字'}
         if state['attempts'] >= state['max_attempts']:
             state['active'] = False
             return {'success': False, 'error': '已用尽所有机会，请重新开始'}
@@ -3034,7 +3072,7 @@ class GameManager:
                 points = int(points * 1.5)
             final_points, bonus_message, streak, is_consolation = self.apply_streak_and_consolation(username, True, points, 'guess_number', {'attempts': state['attempts']})
             final_points, item_message = self.apply_active_items(username, True, final_points, 'guess_number')
-            self.record_play(username, True, 0, 'guess_number', check_achievements=False, gcoins_earned=final_points)
+            self.record_play(username, True, 0, 'guess_number', check_achievements=False, gcoins_earned=final_points, amulet_refund=False)
             self.add_game_history(username, 'guess_number', True, final_points, f'{state["attempts"]}次猜中' + (' [困难]' if state.get('difficulty') == 'hard' else ''))
             self.update_season_tasks_progress(username, 'guess_number', True, final_points)
             season_result = self.add_season_score_from_win(username, final_points)
@@ -3077,13 +3115,12 @@ class GameManager:
             state['active'] = False
             final_points, bonus_message, streak, is_consolation = self.apply_streak_and_consolation(username, False, 0, 'guess_number', {})
             amulet_used = self.check_amulet(username, False)
-            self.record_play(username, False, 0, 'guess_number', check_achievements=False, gcoins_earned=final_points)
+            self.record_play(username, False, 0, 'guess_number', check_achievements=False, gcoins_earned=final_points, amulet_refund=amulet_used)
             self.add_game_history(username, 'guess_number', False, final_points, f'未猜中，答案{secret}')
             self.update_season_tasks_progress(username, 'guess_number', False, 0)
             remaining = self.get_remaining_plays(username)
             if amulet_used:
-                remaining = remaining + 1
-                bonus_message = (bonus_message + ' ' if bonus_message else '') + '🛡️ 护身符生效，本局不扣次数'
+                    bonus_message = (bonus_message + ' ' if bonus_message else '') + '🛡️ 护身符生效，本局不扣次数'
             user_data = self.users.get(username, {})
             bonus_plays = user_data.get('bonus_plays', 0)
             max_plays = get_member_max_plays(self.users, username) + bonus_plays
@@ -3204,19 +3241,16 @@ class GameManager:
             won = state['player_wins'] > state['ai_wins']
             points = self.calculate_points(won, 'rock_paper_scissors', {'rounds': state['rounds_played'], 'username': username})
             final_points, bonus_message, streak, is_consolation = self.apply_streak_and_consolation(username, won, points, 'rock_paper_scissors', {'rounds': state['rounds_played']})
-            if is_consolation:
-                won = True
             final_points, item_message = self.apply_active_items(username, won, final_points, 'rock_paper_scissors')
             amulet_used = self.check_amulet(username, won)
-            self.record_play(username, won, 0, 'rock_paper_scissors', check_achievements=False, gcoins_earned=final_points)
+            self.record_play(username, won, 0, 'rock_paper_scissors', check_achievements=False, gcoins_earned=final_points, amulet_refund=amulet_used)
             self.add_game_history(username, 'rock_paper_scissors', won, final_points, f'比分 {state["player_wins"]}:{state["ai_wins"]}')
             self.update_season_tasks_progress(username, 'rock_paper_scissors', won, final_points if not is_consolation else 0)
             season_result = self.add_season_score_from_win(username, final_points, is_drop=False, is_consolation=is_consolation)
             drops = self.roll_all_drops(username, 'rock_paper_scissors', won)
             remaining = self.get_remaining_plays(username)
             if amulet_used:
-                remaining = remaining + 1
-                bonus_message = (bonus_message + ' ' if bonus_message else '') + '🛡️ 护身符生效，本局不扣次数'
+                    bonus_message = (bonus_message + ' ' if bonus_message else '') + '🛡️ 护身符生效，本局不扣次数'
             user_data = self.users.get(username, {})
             bonus_plays = user_data.get('bonus_plays', 0)
             max_plays = get_member_max_plays(self.users, username) + bonus_plays
@@ -3294,6 +3328,19 @@ class GameManager:
     def play_roulette(self, username, bet_type='number', bet_value=0, bet_combo=None):
         if not self.can_play(username):
             return {'success': False, 'error': '今日游戏次数已达上限', 'remaining': 0}
+        valid_bets = {'number', 'red', 'black', 'even', 'odd', 'high', 'low', 'combo'}
+        if bet_type not in valid_bets:
+            return {'success': False, 'error': '无效的下注类型'}
+        try:
+            bet_value = int(bet_value)
+        except (TypeError, ValueError):
+            return {'success': False, 'error': '无效的下注号码'}
+        valid_combos = {'red_high', 'red_low', 'black_high', 'black_low', 'red_even', 'red_odd', 'black_even', 'black_odd'}
+        if bet_type == 'number' and not 0 <= bet_value <= 36:
+            return {'success': False, 'error': '号码需在 0-36 之间'}
+        if bet_type == 'combo':
+            if not isinstance(bet_combo, dict) or bet_combo.get('type') not in valid_combos:
+                return {'success': False, 'error': '无效的组合下注'}
         numbers = list(range(0, 37))
         red_numbers = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]
         black_numbers = [2, 4, 6, 8, 10, 11, 13, 15, 17, 20, 22, 24, 26, 28, 29, 31, 33, 35]
@@ -3385,18 +3432,15 @@ class GameManager:
             color = '⚫ 黑色'
         points = self.calculate_points(won, 'roulette', {'multiplier': multiplier, 'username': username})
         final_points, bonus_message, streak, is_consolation = self.apply_streak_and_consolation(username, won, points, 'roulette', {'multiplier': multiplier})
-        if is_consolation:
-            won = True
         final_points, item_message = self.apply_active_items(username, won, final_points, 'roulette')
         amulet_used = self.check_amulet(username, won)
-        self.record_play(username, won, 0, 'roulette', check_achievements=False, gcoins_earned=final_points)
+        self.record_play(username, won, 0, 'roulette', check_achievements=False, gcoins_earned=final_points, amulet_refund=amulet_used)
         self.add_game_history(username, 'roulette', won, final_points, f'结果{result} {color} 下注{bet_type}')
         self.update_season_tasks_progress(username, 'roulette', won, final_points if not is_consolation else 0)
         season_result = self.add_season_score_from_win(username, final_points, is_drop=False, is_consolation=is_consolation)
         drops = self.roll_all_drops(username, 'roulette', won)
         remaining = self.get_remaining_plays(username)
         if amulet_used:
-            remaining = remaining + 1
             bonus_message = (bonus_message + ' ' if bonus_message else '') + '🛡️ 护身符生效，本局不扣次数'
         user_data = self.users.get(username, {})
         bonus_plays = user_data.get('bonus_plays', 0)
@@ -3465,18 +3509,15 @@ class GameManager:
             stats['lucky_x20'] = stats.get('lucky_x20', 0) + 1
             self.save_users()
         final_points, bonus_message, streak, is_consolation = self.apply_streak_and_consolation(username, won, points, 'lucky_wheel', {'multiplier': selected['multiplier']})
-        if is_consolation:
-            won = True
         final_points, item_message = self.apply_active_items(username, won, final_points, 'lucky_wheel')
         amulet_used = self.check_amulet(username, won)
-        self.record_play(username, won, 0, 'lucky_wheel', check_achievements=False, gcoins_earned=final_points)
+        self.record_play(username, won, 0, 'lucky_wheel', check_achievements=False, gcoins_earned=final_points, amulet_refund=amulet_used)
         self.add_game_history(username, 'lucky_wheel', won, final_points, f'转盘结果 {selected["label"]}')
         self.update_season_tasks_progress(username, 'lucky_wheel', won, final_points if not is_consolation else 0)
         season_result = self.add_season_score_from_win(username, final_points, is_drop=False, is_consolation=is_consolation)
         drops = self.roll_all_drops(username, 'lucky_wheel', won)
         remaining = self.get_remaining_plays(username)
         if amulet_used:
-            remaining = remaining + 1
             bonus_message = (bonus_message + ' ' if bonus_message else '') + '🛡️ 护身符生效，本局不扣次数'
         user_data = self.users.get(username, {})
         bonus_plays = user_data.get('bonus_plays', 0)
@@ -3588,7 +3629,7 @@ class GameManager:
                     final_points, item_message = self.apply_active_items(username, True, final_points, 'memory_cards')
                     if item_message:
                         bonus_message = (bonus_message + ' ' if bonus_message else '') + item_message
-                    self.record_play(username, True, 0, 'memory_cards', check_achievements=False, gcoins_earned=final_points)
+                    self.record_play(username, True, 0, 'memory_cards', check_achievements=False, gcoins_earned=final_points, amulet_refund=False)
                     self.add_game_history(username, 'memory_cards', True, final_points, f'{state["moves"]}步完成' + (' [困难]' if state.get('difficulty') == 'hard' else ''))
                     self.update_season_tasks_progress(username, 'memory_cards', True, final_points)
                     season_result = self.add_season_score_from_win(username, final_points)
@@ -3725,6 +3766,21 @@ class GameManager:
         state = self.whack_game_state[username]
         if not state.get('active', False):
             return {'success': False, 'error': '游戏已结束'}
+        duration_ms = int(state.get('duration', 30)) * 1000
+        started_at = int(state.get('started_at', 0))
+        elapsed_ms = int(time.time() * 1000) - started_at
+        if elapsed_ms < duration_ms * 0.55:
+            return {'success': False, 'error': '游戏尚未结束，请完成本局后再结算'}
+        min_interval = max(100, int(state.get('spawn_interval_min', 400)))
+        max_spawns = int(elapsed_ms / min_interval) + 8
+        try:
+            hits = int(hits)
+            bombs = int(bombs)
+        except (TypeError, ValueError):
+            return {'success': False, 'error': '无效的对局数据'}
+        if hits < 0 or bombs < 0 or hits > max_spawns or bombs > max_spawns or hits + bombs > max_spawns:
+            return {'success': False, 'error': '对局数据异常，本局不计成绩'}
+        score = max(0, hits - bombs * 2)
         state['active'] = False
         state['score'] = score
         state['hits'] = hits
@@ -3741,18 +3797,15 @@ class GameManager:
             stats['whack_score_30'] = stats.get('whack_score_30', 0) + 1
             self.save_users()
         final_points, bonus_message, streak, is_consolation = self.apply_streak_and_consolation(username, won, points, 'whack_mole', {'score': final_score})
-        if is_consolation:
-            won = True
         final_points, item_message = self.apply_active_items(username, won, final_points, 'whack_mole')
         amulet_used = self.check_amulet(username, won)
-        self.record_play(username, won, 0, 'whack_mole', check_achievements=False, gcoins_earned=final_points)
+        self.record_play(username, won, 0, 'whack_mole', check_achievements=False, gcoins_earned=final_points, amulet_refund=amulet_used)
         self.add_game_history(username, 'whack_mole', won, final_points, f'得分{final_score} 打中{hits} 炸弹{bombs}' + (' [困难]' if state.get('difficulty') == 'hard' else ''))
         self.update_season_tasks_progress(username, 'whack_mole', won, final_points if not is_consolation else 0)
         season_result = self.add_season_score_from_win(username, final_points, is_drop=False, is_consolation=is_consolation)
         drops = self.roll_all_drops(username, 'whack_mole', won)
         remaining = self.get_remaining_plays(username)
         if amulet_used:
-            remaining = remaining + 1
             bonus_message = (bonus_message + ' ' if bonus_message else '') + '🛡️ 护身符生效，本局不扣次数'
         user_data = self.users.get(username, {})
         bonus_plays = user_data.get('bonus_plays', 0)
@@ -3808,18 +3861,15 @@ class GameManager:
         if won and is_royal:
             points = int(points * 2)
         final_points, bonus_message, streak, is_consolation = self.apply_streak_and_consolation(username, won, points, 'dice_royale', {'score': player_score})
-        if is_consolation:
-            won = True
         final_points, item_message = self.apply_active_items(username, won, final_points, 'dice_royale')
         amulet_used = self.check_amulet(username, won)
-        self.record_play(username, won, 0, 'dice_royale', check_achievements=False, gcoins_earned=final_points)
+        self.record_play(username, won, 0, 'dice_royale', check_achievements=False, gcoins_earned=final_points, amulet_refund=amulet_used)
         self.add_game_history(username, 'dice_royale', won, final_points, f'你{player_score}分 vs AI{ai_score}分' + (' [皇家骰]' if is_royal else ''))
         self.update_season_tasks_progress(username, 'dice_royale', won, final_points if not is_consolation else 0)
         season_result = self.add_season_score_from_win(username, final_points, is_drop=False, is_consolation=is_consolation)
         drops = self.roll_all_drops(username, 'dice_royale', won)
         remaining = self.get_remaining_plays(username)
         if amulet_used:
-            remaining = remaining + 1
             bonus_message = (bonus_message + ' ' if bonus_message else '') + '🛡️ 护身符生效，本局不扣次数'
         user_data = self.users.get(username, {})
         bonus_plays = user_data.get('bonus_plays', 0)
@@ -3892,18 +3942,15 @@ class GameManager:
         if won_all:
             points = int(points * 2)
         final_points, bonus_message, streak, is_consolation = self.apply_streak_and_consolation(username, won, points, 'blackjack_tournament', {'wins': wins})
-        if is_consolation:
-            won = True
         final_points, item_message = self.apply_active_items(username, won, final_points, 'blackjack_tournament')
         amulet_used = self.check_amulet(username, won)
-        self.record_play(username, won, 0, 'blackjack_tournament', check_achievements=False, gcoins_earned=final_points)
+        self.record_play(username, won, 0, 'blackjack_tournament', check_achievements=False, gcoins_earned=final_points, amulet_refund=amulet_used)
         self.add_game_history(username, 'blackjack_tournament', won, final_points, f'胜{wins}/3局' + (' [全胜]' if won_all else ''))
         self.update_season_tasks_progress(username, 'blackjack_tournament', won, final_points if not is_consolation else 0)
         season_result = self.add_season_score_from_win(username, final_points, is_drop=False, is_consolation=is_consolation)
         drops = self.roll_all_drops(username, 'blackjack_tournament', won)
         remaining = self.get_remaining_plays(username)
         if amulet_used:
-            remaining = remaining + 1
             bonus_message = (bonus_message + ' ' if bonus_message else '') + '🛡️ 护身符生效，本局不扣次数'
         user_data = self.users.get(username, {})
         bonus_plays = user_data.get('bonus_plays', 0)
@@ -3954,18 +4001,15 @@ class GameManager:
         won = treasures >= 3
         points = self.calculate_points(won, 'treasure_hunt', {'treasures': treasures, 'username': username})
         final_points, bonus_message, streak, is_consolation = self.apply_streak_and_consolation(username, won, points, 'treasure_hunt', {'treasures': treasures})
-        if is_consolation:
-            won = True
         final_points, item_message = self.apply_active_items(username, won, final_points, 'treasure_hunt')
         amulet_used = self.check_amulet(username, won)
-        self.record_play(username, won, 0, 'treasure_hunt', check_achievements=False, gcoins_earned=final_points)
+        self.record_play(username, won, 0, 'treasure_hunt', check_achievements=False, gcoins_earned=final_points, amulet_refund=amulet_used)
         self.add_game_history(username, 'treasure_hunt', won, final_points, f'找到{treasures}个宝藏 {bombs}个炸弹')
         self.update_season_tasks_progress(username, 'treasure_hunt', won, final_points if not is_consolation else 0)
         season_result = self.add_season_score_from_win(username, final_points, is_drop=False, is_consolation=is_consolation)
         drops = self.roll_all_drops(username, 'treasure_hunt', won)
         remaining = self.get_remaining_plays(username)
         if amulet_used:
-            remaining = remaining + 1
             bonus_message = (bonus_message + ' ' if bonus_message else '') + '🛡️ 护身符生效，本局不扣次数'
         user_data = self.users.get(username, {})
         bonus_plays = user_data.get('bonus_plays', 0)
@@ -4019,18 +4063,15 @@ class GameManager:
         won = boss_hp <= 0
         points = self.calculate_points(won, 'boss_battle', {'damage': damage_dealt, 'username': username})
         final_points, bonus_message, streak, is_consolation = self.apply_streak_and_consolation(username, won, points, 'boss_battle', {'damage': damage_dealt})
-        if is_consolation:
-            won = True
         final_points, item_message = self.apply_active_items(username, won, final_points, 'boss_battle')
         amulet_used = self.check_amulet(username, won)
-        self.record_play(username, won, 0, 'boss_battle', check_achievements=False, gcoins_earned=final_points)
+        self.record_play(username, won, 0, 'boss_battle', check_achievements=False, gcoins_earned=final_points, amulet_refund=amulet_used)
         self.add_game_history(username, 'boss_battle', won, final_points, f'造成{damage_dealt}伤害 剩余HP{max(0, boss_hp)}')
         self.update_season_tasks_progress(username, 'boss_battle', won, final_points if not is_consolation else 0)
         season_result = self.add_season_score_from_win(username, final_points, is_drop=False, is_consolation=is_consolation)
         drops = self.roll_all_drops(username, 'boss_battle', won)
         remaining = self.get_remaining_plays(username)
         if amulet_used:
-            remaining = remaining + 1
             bonus_message = (bonus_message + ' ' if bonus_message else '') + '🛡️ 护身符生效，本局不扣次数'
         user_data = self.users.get(username, {})
         bonus_plays = user_data.get('bonus_plays', 0)
@@ -4071,6 +4112,7 @@ class GameManager:
         season_status = self.get_season_status(username)
         if not stats:
             return {
+                'qq_number': user_data.get('qq_number', ''),
                 'today_plays': 0, 'max_plays': max_plays, 'remaining_plays': max_plays,
                 'total_wins': 0, 'total_plays': 0, 'win_rate': 0,
                 'today': self.get_today(),
@@ -4085,6 +4127,7 @@ class GameManager:
                 'season': season_status
             }
         return {
+            'qq_number': user_data.get('qq_number', ''),
             'today_plays': stats.get('today_plays', 0),
             'max_plays': max_plays,
             'remaining_plays': max(0, max_plays - stats.get('today_plays', 0)),

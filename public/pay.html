@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
     <title>支付中心 · 虚拟手机号</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <style>
         *{margin:0;padding:0;box-sizing:border-box}
         body{font-family:'Segoe UI','PingFang SC',Roboto,sans-serif;background:linear-gradient(145deg,#0a0d1a 0%,#141a30 50%,#1a1f3a 100%);min-height:100vh;display:flex;justify-content:center;align-items:center;padding:20px;position:relative;overflow-x:hidden}
@@ -31,18 +30,6 @@
         .anti-fake-tip{background:rgba(124,140,255,0.08);border-radius:16px;padding:14px 18px;margin-bottom:18px;border-left:3px solid #7c8cff;font-size:12px;color:#a5b4fc;line-height:1.7;display:none}
         .anti-fake-tip i{color:#7c8cff;margin-right:8px}
         .anti-fake-tip strong{color:#7c8cff}
-        .qr-section{text-align:center;margin:18px 0;padding:20px;background:rgba(255,255,255,0.03);border-radius:22px;border:1px solid rgba(255,255,255,0.06);display:none}
-        .qr-section .qr-header{display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap}
-        .qr-section .qr-header .qr-left{display:flex;flex-direction:column;align-items:center}
-        .qr-section .qr-header .qr-left .qr-label{font-size:12px;color:#8892b0;margin-bottom:8px;font-weight:600}
-        .qr-section .qr-header .qr-left .qr-label i{color:#7c8cff;margin-right:5px}
-        .qr-section .qr-header .qr-left #qrcodeContainer{display:inline-block;background:white;padding:10px;border-radius:14px;min-width:150px;min-height:150px;box-shadow:0 8px 24px rgba(0,0,0,0.3)}
-        .qr-section .qr-header .qr-info{font-size:12px;color:#6a7a9a;max-width:190px;text-align:left;line-height:2}
-        .qr-section .qr-header .qr-info .highlight{color:#f7c948;font-weight:600}
-        .qr-section .qr-footer{margin-top:12px;font-size:11px;color:#6a7a9a;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
-        .qr-section .qr-footer #qrTokenDisplay{font-family:'SF Mono',monospace;font-size:10px;word-break:break-all;color:#6a7a9a;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-        .qr-section .qr-footer .copy-qr-btn{background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:4px 14px;color:#8892b0;cursor:pointer;font-size:11px;transition:all 0.2s;font-weight:600}
-        .qr-section .qr-footer .copy-qr-btn:hover{background:rgba(255,255,255,0.1);color:#f0f3ff}
         .order-info{background:rgba(255,255,255,0.025);border-radius:22px;padding:20px 22px;margin-bottom:22px;border:1px solid rgba(255,255,255,0.05)}
         .order-info .row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid rgba(255,255,255,0.04);font-size:13px;color:#ccd6f6;gap:12px}
         .order-info .row:last-child{border-bottom:none}
@@ -52,8 +39,6 @@
         .order-info .value.original{color:#8892b0;text-decoration:line-through;font-size:14px}
         .order-info .value.discount{color:#4ade80;font-weight:600}
         .order-info .value.final{color:#4ade80;font-weight:700;font-size:18px}
-        .order-info .value.daifu-owner{color:#7c8cff;font-weight:600}
-        .order-info .value.daifu-payer{color:#4ade80;font-weight:600}
         .order-info .value.status-cancelled,.order-info .value.status-expired{color:#f87171;font-weight:600}
         .order-info .value.status-refunded{color:#f7c948;font-weight:600}
         .order-info .value.status-frozen{color:#a78bfa;font-weight:600}
@@ -63,7 +48,6 @@
         .status-badge.expired,.status-badge.cancelled{background:rgba(248,113,113,0.15);color:#f87171;border:1px solid rgba(248,113,113,0.25)}
         .status-badge.refunded{background:rgba(247,201,72,0.15);color:#f7c948;border:1px solid rgba(247,201,72,0.25)}
         .status-badge.frozen{background:rgba(167,139,250,0.15);color:#a78bfa;border:1px solid rgba(167,139,250,0.25)}
-        .status-badge.daifu-paid{background:rgba(74,222,128,0.15);color:#4ade80;border:1px solid rgba(74,222,128,0.25)}
         .points-info{background:rgba(74,222,128,0.08);border-radius:14px;padding:12px 16px;margin-bottom:14px;border:1px solid rgba(74,222,128,0.2);font-size:13px;color:#8892b0;display:none}
         .points-info .highlight{color:#4ade80;font-weight:700}
         .reset-pw-section{background:rgba(74,222,128,0.06);border-radius:14px;padding:12px 18px;margin-bottom:14px;border:1px solid rgba(74,222,128,0.15);display:none;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
@@ -106,8 +90,6 @@
         .pay-btn:active:not(:disabled){transform:translateY(0)}
         .pay-btn:disabled{opacity:0.5;cursor:not-allowed;box-shadow:none}
         .pay-btn.loading{opacity:0.7}
-        .pay-btn.daifu-btn{background:linear-gradient(135deg,#f7c948,#f39c12);color:#0a0d1a;box-shadow:0 8px 24px rgba(247,201,72,0.3)}
-        .pay-btn.daifu-btn:hover:not(:disabled){box-shadow:0 14px 34px rgba(247,201,72,0.45)}
         .status-msg{text-align:center;margin-top:16px;font-size:13px;padding:14px 18px;border-radius:18px;display:none;backdrop-filter:blur(8px);font-weight:600;line-height:1.5}
         .status-msg.success{display:block;background:rgba(74,222,128,0.12);color:#4ade80;border:1px solid rgba(74,222,128,0.25)}
         .status-msg.error{display:block;background:rgba(248,113,113,0.12);color:#f87171;border:1px solid rgba(248,113,113,0.25)}
@@ -122,12 +104,6 @@
         .copy-btn:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(74,222,128,0.3)}
         .security-badge{font-size:11px;color:#6a7a9a;text-align:center;margin-top:20px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:500}
         .security-badge i{color:#4ade80}
-        .daifu-notice{background:rgba(247,201,72,0.08);border-radius:18px;padding:16px 20px;margin-bottom:18px;border:1px solid rgba(247,201,72,0.2);display:none}
-        .daifu-notice .title{color:#f7c948;font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px}
-        .daifu-notice .title i{color:#f7c948}
-        .daifu-notice .detail{color:#a5b4fc;font-size:13px;margin-top:6px;font-weight:500}
-        .daifu-notice .detail span{color:#f0f3ff;font-weight:700}
-        .daifu-notice .warning-text{color:#f87171;font-size:12px;margin-top:10px;font-weight:500}
         .captcha-modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.75);z-index:10002;justify-content:center;align-items:center;backdrop-filter:blur(8px)}
         .captcha-modal.active{display:flex}
         .captcha-modal-content{background:#141a30;border-radius:28px;padding:32px;max-width:460px;width:92%;border:1px solid rgba(255,255,255,0.1);box-shadow:0 30px 70px rgba(0,0,0,0.6)}
@@ -154,7 +130,6 @@
         .error-boundary .error-desc{font-size:13px;color:#8892b0;margin-bottom:18px;line-height:1.6}
         .error-boundary .retry-btn{padding:12px 36px;background:linear-gradient(135deg,#f87171,#e74c3c);color:white;border:none;border-radius:40px;font-size:14px;font-weight:700;cursor:pointer;transition:all 0.3s}
         .error-boundary .retry-btn:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(248,113,113,0.3)}
-        @media(max-width:480px){.container{padding:24px 18px;border-radius:28px}.captcha-display img{width:100%;height:auto}.captcha-modal-content{padding:24px}.qr-section .qr-header{flex-direction:column;align-items:center}.qr-section .qr-header .qr-info{max-width:100%;text-align:center}.qr-section .qr-footer #qrTokenDisplay{max-width:160px}.order-info .row{font-size:12px}.order-info .value.price{font-size:16px}.pay-btn{font-size:15px;padding:15px}}
     </style>
 </head>
 <body>
@@ -180,31 +155,6 @@
         <div id="orderFrozen" class="order-frozen"><i class="fas fa-snowflake"></i> 订单已冻结</div>
 
         <div id="antiFakeTip" class="anti-fake-tip"><i class="fas fa-info-circle"></i><strong>防伪码</strong> 是订单的重要组成部分，如果你不小心退出了支付页面，并且没有复制订单号，可把防伪码交给管理员帮助查询。</div>
-
-        <div id="daifuNotice" class="daifu-notice">
-            <div class="title"><i class="fas fa-hand-holding-usd"></i> 🤝 代付订单</div>
-            <div class="detail">商品归属: <span id="daifuOwner">-</span></div>
-            <div class="detail">支付状态: <span id="daifuStatus">等待支付</span></div>
-            <div class="warning-text"><i class="fas fa-exclamation-circle"></i> 商品归属人不能自己支付，请让朋友扫码支付</div>
-        </div>
-
-        <div id="qrSection" class="qr-section">
-            <div class="qr-header">
-                <div class="qr-left">
-                    <div class="qr-label"><i class="fas fa-qrcode"></i> 扫码支付</div>
-                    <div id="qrcodeContainer"></div>
-                </div>
-                <div class="qr-info">
-                    <div>📱 使用任意浏览器扫描</div>
-                    <div>⏰ 二维码有效期 <span class="highlight">4小时</span></div>
-                    <div>⏱️ 订单支付有效期 <span class="highlight">5分钟</span></div>
-                </div>
-            </div>
-            <div class="qr-footer">
-                <span id="qrTokenDisplay"></span>
-                <button class="copy-qr-btn" id="copyQrBtn"><i class="fas fa-copy"></i> 复制链接</button>
-            </div>
-        </div>
 
         <div class="order-info" id="orderInfo">
             <div class="row"><span class="label">商品</span><span class="value" id="productName">-</span></div>
@@ -419,8 +369,6 @@
         var currentCaptchaId = '';
         var isProcessingPayment = false;
         var currentOrderCaptchaId = '';
-        var isDaifu = false;
-        var daifuOwner = '';
         var currentUsername = '';
         var availablePoints = 0;
         var mainPoints = 0;
@@ -771,42 +719,6 @@
             document.getElementById('deliveredCode').style.display = 'block';
         }
 
-        function hideQRCode() { document.getElementById('qrSection').style.display = 'none'; }
-
-        function generateQRCode() {
-            var container = document.getElementById('qrcodeContainer');
-            if (!orderData) return;
-            var orderId = orderData.order_id || '';
-            var productNumber = orderData.product_number || '';
-            var baseUrl = window.location.origin;
-            container.innerHTML = '<div style="padding:20px;color:#8892b0;font-size:13px;">生成二维码中...</div>';
-            fetch('/api/order/qr/generate', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken || '' },
-                credentials: 'include',
-                body: JSON.stringify({ order_id: orderId, product_number: productNumber })
-            }).then(function(response) { return response.json(); }).then(function(data) {
-                if (data.token) {
-                    var qrUrl = baseUrl + '/qr/' + data.token;
-                    document.getElementById('qrTokenDisplay').textContent = qrUrl;
-                    document.getElementById('qrSection').style.display = 'block';
-                    container.innerHTML = '';
-                    try {
-                        if (typeof QRCode !== 'undefined') {
-                            new QRCode(container, { text: qrUrl, width: 140, height: 140, colorDark: '#0a0d1a', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.H });
-                        }
-                    } catch (e) {
-                        container.innerHTML = '<div style="padding:20px;color:#f87171;font-size:13px;">二维码生成失败</div>';
-                    }
-                } else {
-                    container.innerHTML = '<div style="padding:20px;color:#f87171;font-size:13px;">二维码生成失败: ' + (data.error || '未知错误') + '</div>';
-                }
-            }).catch(function(error) {
-                console.error('Failed to generate QR token:', error);
-                container.innerHTML = '<div style="padding:20px;color:#f87171;font-size:13px;">二维码生成失败</div>';
-            });
-        }
-
         function updatePointsDisplay() {
             var pointsInfo = document.getElementById('pointsInfo');
             if (availablePoints > 0 || mainPoints > 0 || fundPoints > 0) {
@@ -866,96 +778,23 @@
                     return;
                 }
                 hasPassword = t.has_pay_password === true;
-                isDaifu = orderData.is_daifu || false;
-                daifuOwner = orderData.owner || orderData.username || '';
                 availablePoints = t.total_available_points || 0;
                 mainPoints = t.main_points || 0;
                 fundPoints = t.fund_balance || 0;
                 updatePointsDisplay();
-                var currentUserData = await apiRequest('/api/check-auth');
-                if (currentUserData.authenticated) { currentUsername = currentUserData.username; }
                 try {
                     var gatewayStatus = await apiRequest('/api/gateway/status');
-                    if (gatewayStatus && gatewayStatus.cardKey) {
-                        gatewayCardKey = gatewayStatus.cardKey;
-                        updateBackLink();
-                    }
-                } catch (e) { gatewayCardKey = null;
-                    updateBackLink(); }
+                    if (gatewayStatus && gatewayStatus.cardKey) { gatewayCardKey = gatewayStatus.cardKey; }
+                } catch (e) { gatewayCardKey = null; }
+                updateBackLink();
                 var status = orderData.status || 'pending';
-                if (status === 'cancelled' || status === 'expired' || status === 'refunded' || status === 'frozen') {
-                    hideAllStatusMessages();
-                    document.getElementById('paymentSection').style.display = 'none';
-                    document.getElementById('couponSection').style.display = 'none';
-                    document.getElementById('setPasswordSection').style.display = 'none';
-                    document.getElementById('antiFakeTip').style.display = 'none';
-                    document.getElementById('resetPasswordSection').style.display = 'none';
-                    document.getElementById('daifuNotice').style.display = 'none';
-                    hideQRCode();
-                    if (remainingInterval) clearInterval(remainingInterval);
-                    var extraInfo = '';
-                    if (status === 'refunded' && orderData.refund_amount) { extraInfo = '退款金额: ' + orderData.refund_amount.toFixed(2) + ' 积分'; }
-                    updateOrderStatusDisplay(status, extraInfo);
-                    updateRefundInfo(orderData);
-                    document.getElementById('remainingTime').textContent = '-';
-                    document.getElementById('orderIdDisplay').textContent = '订单号: ' + orderData.order_id;
-                    if (orderData.delivered && orderData.delivered_code) {
-                        var deliveredCodes = orderData.delivered_codes || orderData.delivered_code;
-                        displayDeliveredCodes(deliveredCodes);
-                    }
-                    document.getElementById('productName').textContent = orderData.product_name || '-';
-                    document.getElementById('paymentMethod').textContent = orderData.payment_method || '-';
-                    document.getElementById('createdAt').textContent = formatTime(orderData.created_at);
-                    document.getElementById('antiFakeCode').textContent = orderData.anti_fake_code || '-';
-                    document.getElementById('productNumberDisplay').textContent = '商品编号: ' + (orderData.product_number || '未分配');
-                    document.getElementById('payBtn').style.display = 'none';
-                    updateBackLink();
-                    return;
-                }
-                var daifuNotice = document.getElementById('daifuNotice');
-                if (isDaifu) {
-                    daifuNotice.style.display = 'block';
-                    document.getElementById('daifuOwner').textContent = daifuOwner;
-                    var statusText = orderData.daifu_status === 'paid' ? '已支付' : '等待支付';
-                    document.getElementById('daifuStatus').textContent = statusText;
-                    if (orderData.daifu_status === 'paid') { document.getElementById('daifuStatus').style.color = '#4ade80'; } else { document.getElementById('daifuStatus').style.color = '#f7c948'; }
-                    if (currentUsername === daifuOwner && orderData.daifu_status !== 'paid') {
-                        document.getElementById('payBtn').disabled = true;
-                        document.getElementById('payBtn').textContent = '🚫 请让朋友扫码支付';
-                        document.getElementById('payBtn').style.opacity = '0.5';
-                        document.getElementById('payBtn').style.cursor = 'not-allowed';
-                        document.getElementById('payBtn').className = 'pay-btn';
-                        document.querySelector('.password-section').style.display = 'none';
-                    } else if (currentUsername !== daifuOwner && orderData.daifu_status !== 'paid') {
-                        document.getElementById('payBtn').disabled = false;
-                        document.getElementById('payBtn').textContent = '🤝 代付';
-                        document.getElementById('payBtn').className = 'pay-btn daifu-btn';
-                        document.getElementById('payBtn').dataset.payType = 'mall';
-                        document.querySelector('.password-section').style.display = 'block';
-                    }
-                    if (orderData.daifu_status === 'paid') {
-                        document.getElementById('paymentSection').style.display = 'none';
-                        updateOrderStatusDisplay('paid');
-                        document.getElementById('remainingTime').textContent = '已完成';
-                        document.getElementById('antiFakeTip').style.display = 'none';
-                        document.getElementById('couponSection').style.display = 'none';
-                        document.getElementById('setPasswordSection').style.display = 'none';
-                        document.getElementById('resetPasswordSection').style.display = 'none';
-                        hideQRCode();
-                        if (orderData.delivered && orderData.delivered_code) {
-                            var deliveredCodes = orderData.delivered_codes || orderData.delivered_code;
-                            displayDeliveredCodes(deliveredCodes);
-                        }
-                        if (remainingInterval) clearInterval(remainingInterval);
-                        updateBackLink();
-                        return;
-                    }
-                } else {
-                    daifuNotice.style.display = 'none';
-                    document.querySelector('.password-section').style.display = 'block';
-                }
-                var resetSection = document.getElementById('resetPasswordSection');
-                if (hasPassword) { resetSection.style.display = 'block'; } else { resetSection.style.display = 'none'; }
+                document.getElementById('orderIdDisplay').textContent = '订单号: ' + orderData.order_id;
+                document.getElementById('productName').textContent = orderData.product_name || '-';
+                document.getElementById('productNumberDisplay').textContent = '商品编号: ' + (orderData.product_number || '未分配');
+                document.getElementById('paymentMethod').textContent = orderData.payment_method || '积分支付';
+                document.getElementById('createdAt').textContent = formatTime(orderData.created_at);
+                document.getElementById('antiFakeCode').textContent = orderData.anti_fake_code || '-';
+                updateRefundInfo(orderData);
                 orderPointsPrice = orderData.points_price || orderData.product_price;
                 usedCouponTypes = new Set();
                 if (orderData.used_coupon_ids) {
@@ -965,74 +804,57 @@
                         if (coupon && coupon.type) { usedCouponTypes.add(coupon.type); }
                     }
                 }
-                document.getElementById('orderIdDisplay').textContent = '订单号: ' + orderData.order_id;
-                document.getElementById('productName').textContent = orderData.product_name;
-                document.getElementById('productNumberDisplay').textContent = '商品编号: ' + (orderData.product_number || '未分配');
-                document.getElementById('paymentMethod').textContent = '积分支付';
-                document.getElementById('pointsPriceRow').style.display = 'flex';
-                document.getElementById('pointsPrice').textContent = '⭐ ' + orderPointsPrice.toFixed(1) + ' 积分';
-                if (isDaifu && orderData.daifu_status !== 'paid' && currentUsername !== daifuOwner) {
-                    document.getElementById('payBtn').textContent = '🤝 代付';
-                    document.getElementById('payBtn').className = 'pay-btn daifu-btn';
-                    document.getElementById('payBtn').dataset.payType = 'mall';
-                } else if (isDaifu && orderData.daifu_status !== 'paid' && currentUsername === daifuOwner) {
-                    document.getElementById('payBtn').textContent = '🚫 请让朋友扫码支付';
-                    document.getElementById('payBtn').className = 'pay-btn';
-                    document.getElementById('payBtn').disabled = true;
-                    document.getElementById('payBtn').style.opacity = '0.5';
-                    document.getElementById('payBtn').style.cursor = 'not-allowed';
-                } else if (isDaifu && orderData.daifu_status === 'paid') {
-                    document.getElementById('payBtn').style.display = 'none';
-                } else {
-                    document.getElementById('payBtn').textContent = ' 确认支付';
-                    document.getElementById('payBtn').className = 'pay-btn';
-                    document.getElementById('payBtn').dataset.payType = 'mall';
+                if (orderData.quantity && orderData.quantity > 1) {
+                    document.getElementById('quantityRow').style.display = 'flex';
+                    document.getElementById('orderQuantity').textContent = orderData.quantity;
                 }
-                if (!isDaifu || (isDaifu && orderData.daifu_status !== 'paid')) { document.getElementById('couponSection').style.display = 'block'; } else { document.getElementById('couponSection').style.display = 'none'; }
-                document.getElementById('createdAt').textContent = formatTime(orderData.created_at);
-                document.getElementById('antiFakeCode').textContent = orderData.anti_fake_code || Math.floor(100000 + Math.random() * 900000).toString();
-                var now = Date.now(),
-                    expired = (now - orderData.created_at) > 300000;
-                updateOrderStatusDisplay(status);
-                updateRefundInfo(orderData);
-                if (expired && status === 'pending') {
-                    document.getElementById('orderExpired').style.display = 'block';
+                if (status === 'cancelled' || status === 'expired' || status === 'refunded' || status === 'frozen') {
+                    hideAllStatusMessages();
                     document.getElementById('paymentSection').style.display = 'none';
-                    updateOrderStatusDisplay('expired');
-                    document.getElementById('remainingTime').textContent = '已过期';
-                    document.getElementById('antiFakeTip').style.display = 'none';
                     document.getElementById('couponSection').style.display = 'none';
                     document.getElementById('setPasswordSection').style.display = 'none';
+                    document.getElementById('antiFakeTip').style.display = 'none';
                     document.getElementById('resetPasswordSection').style.display = 'none';
-                    hideQRCode();
-                    if (isDaifu) { document.getElementById('daifuNotice').style.display = 'none'; }
                     if (remainingInterval) clearInterval(remainingInterval);
+                    var extraInfo = '';
+                    if (status === 'refunded' && orderData.refund_amount) { extraInfo = '退款金额: ' + orderData.refund_amount.toFixed(2) + ' 积分'; }
+                    updateOrderStatusDisplay(status, extraInfo);
+                    document.getElementById('remainingTime').textContent = '-';
+                    document.getElementById('payBtn').style.display = 'none';
+                    if (orderData.delivered && orderData.delivered_code) {
+                        var deliveredCodes = orderData.delivered_codes || orderData.delivered_code;
+                        displayDeliveredCodes(deliveredCodes);
+                    }
                     updateBackLink();
                     return;
                 }
+                document.getElementById('pointsPriceRow').style.display = 'flex';
+                document.getElementById('pointsPrice').textContent = '⭐ ' + orderPointsPrice.toFixed(1) + ' 积分';
+                document.getElementById('payBtn').textContent = '确认支付';
+                document.getElementById('payBtn').className = 'pay-btn';
+                document.getElementById('payBtn').dataset.payType = 'mall';
+                document.getElementById('payBtn').style.display = '';
+                document.getElementById('payBtn').disabled = false;
+                document.querySelector('.password-section').style.display = 'block';
+                var resetSection = document.getElementById('resetPasswordSection');
+                if (hasPassword) { resetSection.style.display = 'block'; } else { resetSection.style.display = 'none'; }
                 if (status === 'pending') {
-                    if (isDaifu && orderData.daifu_status === 'paid') {
-                        updateOrderStatusDisplay('paid');
+                    var now = Date.now();
+                    var expired = (now - orderData.created_at) > 300000;
+                    updateOrderStatusDisplay('pending');
+                    document.getElementById('orderExpired').style.display = expired ? 'block' : 'none';
+                    document.getElementById('antiFakeTip').style.display = expired ? 'none' : 'block';
+                    document.getElementById('couponSection').style.display = expired ? 'none' : 'block';
+                    if (expired) {
                         document.getElementById('paymentSection').style.display = 'none';
-                        document.getElementById('orderExpired').style.display = 'none';
-                        document.getElementById('remainingTime').textContent = '已完成';
-                        document.getElementById('antiFakeTip').style.display = 'none';
-                        document.getElementById('couponSection').style.display = 'none';
                         document.getElementById('setPasswordSection').style.display = 'none';
                         document.getElementById('resetPasswordSection').style.display = 'none';
-                        hideQRCode();
-                        if (orderData.delivered && orderData.delivered_code) {
-                            var deliveredCodes = orderData.delivered_codes || orderData.delivered_code;
-                            displayDeliveredCodes(deliveredCodes);
-                        }
-                        if (remainingInterval) clearInterval(remainingInterval);
+                        updateOrderStatusDisplay('expired');
+                        document.getElementById('remainingTime').textContent = '已过期';
+                        if (remainingInterval) { clearInterval(remainingInterval); remainingInterval = null; }
                         updateBackLink();
                         return;
                     }
-                    document.getElementById('orderExpired').style.display = 'none';
-                    document.getElementById('antiFakeTip').style.display = 'block';
-                    if (!isDaifu || (isDaifu && orderData.daifu_status !== 'paid')) { document.getElementById('couponSection').style.display = 'block'; }
-                    if (isDaifu && orderData.daifu_status !== 'paid') { generateQRCode(); } else if (!isDaifu) { generateQRCode(); }
                     if (!hasPassword) {
                         document.getElementById('setPasswordSection').style.display = 'block';
                         document.getElementById('paymentSection').style.display = 'none';
@@ -1046,6 +868,7 @@
                         document.getElementById('remainingTime').textContent = e;
                         if (e === '已过期') {
                             clearInterval(remainingInterval);
+                            remainingInterval = null;
                             document.getElementById('orderExpired').style.display = 'block';
                             document.getElementById('paymentSection').style.display = 'none';
                             updateOrderStatusDisplay('expired');
@@ -1053,8 +876,6 @@
                             document.getElementById('couponSection').style.display = 'none';
                             document.getElementById('setPasswordSection').style.display = 'none';
                             document.getElementById('resetPasswordSection').style.display = 'none';
-                            hideQRCode();
-                            if (isDaifu) { document.getElementById('daifuNotice').style.display = 'none'; }
                             updateBackLink();
                         }
                     }, 1000);
@@ -1067,59 +888,26 @@
                     document.getElementById('couponSection').style.display = 'none';
                     document.getElementById('setPasswordSection').style.display = 'none';
                     document.getElementById('resetPasswordSection').style.display = 'none';
-                    hideQRCode();
-                    if (isDaifu) { document.getElementById('daifuNotice').style.display = 'none'; }
                     if (orderData.delivered && orderData.delivered_code) {
                         var deliveredCodes = orderData.delivered_codes || orderData.delivered_code;
                         displayDeliveredCodes(deliveredCodes);
                     }
-                    if (remainingInterval) clearInterval(remainingInterval);
-                    updateBackLink();
-                } else if (status === 'cancelled') {
-                    updateOrderStatusDisplay('cancelled');
-                    document.getElementById('paymentSection').style.display = 'none';
-                    document.getElementById('couponSection').style.display = 'none';
-                    document.getElementById('setPasswordSection').style.display = 'none';
-                    document.getElementById('resetPasswordSection').style.display = 'none';
-                    document.getElementById('antiFakeTip').style.display = 'none';
-                    hideQRCode();
-                    if (remainingInterval) clearInterval(remainingInterval);
-                    updateBackLink();
-                } else if (status === 'expired') {
-                    updateOrderStatusDisplay('expired');
-                    document.getElementById('paymentSection').style.display = 'none';
-                    document.getElementById('couponSection').style.display = 'none';
-                    document.getElementById('setPasswordSection').style.display = 'none';
-                    document.getElementById('resetPasswordSection').style.display = 'none';
-                    document.getElementById('antiFakeTip').style.display = 'none';
-                    hideQRCode();
-                    if (remainingInterval) clearInterval(remainingInterval);
-                    updateBackLink();
-                } else if (status === 'frozen') {
-                    updateOrderStatusDisplay('frozen');
-                    document.getElementById('paymentSection').style.display = 'none';
-                    document.getElementById('couponSection').style.display = 'none';
-                    document.getElementById('setPasswordSection').style.display = 'none';
-                    document.getElementById('resetPasswordSection').style.display = 'none';
-                    document.getElementById('antiFakeTip').style.display = 'none';
-                    hideQRCode();
-                    if (remainingInterval) clearInterval(remainingInterval);
+                    if (remainingInterval) { clearInterval(remainingInterval); remainingInterval = null; }
                     updateBackLink();
                 }
-                if (orderData.quantity && orderData.quantity > 1) {
-                    document.getElementById('quantityRow').style.display = 'flex';
-                    document.getElementById('orderQuantity').textContent = orderData.quantity;
+                if (status === 'pending') {
+                    await loadCoupons();
+                    updatePriceDisplay();
                 }
-                await loadCoupons();
                 if (orderData.delivered && orderData.delivered_code && (orderData.status === 'paid' || orderData.status === 'refunded')) {
                     var deliveredCodes = orderData.delivered_codes || orderData.delivered_code;
                     displayDeliveredCodes(deliveredCodes);
-                    hideQRCode();
                 }
                 updatePriceDisplay();
                 updateBackLink();
                 hideErrorBoundary();
             } catch (err) {
+                if (err && err.message === 'kicked') { return; }
                 showStatus('加载订单失败: ' + err.message, 'error');
                 showErrorBoundary('加载订单失败: ' + err.message);
                 updateBackLink();
@@ -1136,13 +924,7 @@
                 selectedCoupons.forEach(function(c) { if (c.type) usedCouponTypes.add(c.type); });
                 renderSelectedCoupons();
                 updateCouponSelect();
-                if (availableCoupons.length > 0 && !isDaifu) {
-                    document.getElementById('couponSection').style.display = 'block';
-                } else if (isDaifu && orderData && orderData.daifu_status === 'paid') {
-                    document.getElementById('couponSection').style.display = 'none';
-                } else {
-                    document.getElementById('couponSection').style.display = 'none';
-                }
+                document.getElementById('couponSection').style.display = availableCoupons.length > 0 ? 'block' : 'none';
                 updatePriceDisplay();
             } catch (e) {
                 console.error('Load coupons error:', e);
@@ -1345,10 +1127,6 @@
         document.getElementById('payBtn').addEventListener('click', function() {
             if (isProcessingPayment) return;
             if (this.disabled) return;
-            if (isDaifu && currentUsername === daifuOwner) {
-                showStatus('这是代付订单，请让朋友扫码支付，您不能自己支付', 'error');
-                return;
-            }
             var payPassword = document.getElementById('payPassword').value.trim();
             if (payPassword.length !== 6 || !/^\d{6}$/.test(payPassword)) { showStatus('请输入6位数字支付密码', 'error'); return; }
             hideStatus();
@@ -1418,25 +1196,22 @@
                 });
                 if (n.success) {
                     var msg = n.message;
-                    if (n.is_daifu) { msg = '🤝 ' + n.message; }
                     showStatus(' ' + msg, 'success');
                     clearCaptchaData();
                     hideCaptchaModal();
                     document.getElementById('paymentSection').style.display = 'none';
-                    updateOrderStatusDisplay(n.is_daifu ? 'paid' : 'paid');
+                    updateOrderStatusDisplay('paid');
                     document.getElementById('remainingTime').textContent = '已完成';
                     document.getElementById('antiFakeTip').style.display = 'none';
                     document.getElementById('couponSection').style.display = 'none';
                     document.getElementById('setPasswordSection').style.display = 'none';
                     document.getElementById('resetPasswordSection').style.display = 'none';
-                    hideQRCode();
                     if (n.delivered_code) {
                         var deliveredCodes = n.delivered_codes || n.delivered_code;
                         displayDeliveredCodes(deliveredCodes);
                     }
                     document.getElementById('payPassword').value = '';
                     if (remainingInterval) clearInterval(remainingInterval);
-                    if (n.is_daifu) { document.getElementById('daifuNotice').style.display = 'none'; }
                     currentCaptchaId = '';
                     document.getElementById('confirmCaptchaBtn').disabled = false;
                     document.getElementById('confirmCaptchaBtn').textContent = '确认支付';
@@ -1452,10 +1227,6 @@
                     refreshCaptcha();
                     document.getElementById('confirmCaptchaBtn').disabled = false;
                     document.getElementById('confirmCaptchaBtn').textContent = '确认支付';
-                } else if (errorMsg.includes('代付订单')) {
-                    showStatus(errorMsg, 'error');
-                    document.getElementById('confirmCaptchaBtn').disabled = false;
-                    document.getElementById('confirmCaptchaBtn').textContent = '确认支付';
                 } else {
                     showStatus('支付失败: ' + errorMsg, 'error');
                     document.getElementById('confirmCaptchaBtn').disabled = false;
@@ -1463,13 +1234,8 @@
                 }
             } finally {
                 btn.disabled = false;
-                if (isDaifu && currentUsername !== daifuOwner) {
-                    btn.innerHTML = '🤝 代付';
-                    btn.className = 'pay-btn daifu-btn';
-                } else {
-                    btn.innerHTML = '<i class="fas fa-check-circle"></i> 确认支付';
-                    btn.className = 'pay-btn';
-                }
+                btn.innerHTML = '<i class="fas fa-check-circle"></i> 确认支付';
+                btn.className = 'pay-btn';
             }
         }
 
@@ -1501,13 +1267,8 @@
                 pendingPayCallback = null; }
             var btn = document.getElementById('payBtn');
             btn.disabled = false;
-            if (isDaifu && currentUsername !== daifuOwner) {
-                btn.innerHTML = '🤝 代付';
-                btn.className = 'pay-btn daifu-btn';
-            } else {
-                btn.innerHTML = '<i class="fas fa-check-circle"></i> 确认支付';
-                btn.className = 'pay-btn';
-            }
+            btn.innerHTML = '<i class="fas fa-check-circle"></i> 确认支付';
+            btn.className = 'pay-btn';
         });
 
         document.getElementById('captchaModal').addEventListener('click', function(e) {
@@ -1518,13 +1279,8 @@
                     pendingPayCallback = null; }
                 var btn = document.getElementById('payBtn');
                 btn.disabled = false;
-                if (isDaifu && currentUsername !== daifuOwner) {
-                    btn.innerHTML = '🤝 代付';
-                    btn.className = 'pay-btn daifu-btn';
-                } else {
-                    btn.innerHTML = '<i class="fas fa-check-circle"></i> 确认支付';
-                    btn.className = 'pay-btn';
-                }
+                btn.innerHTML = '<i class="fas fa-check-circle"></i> 确认支付';
+                btn.className = 'pay-btn';
             }
         });
 
@@ -1548,23 +1304,6 @@
                     document.execCommand('copy');
                     showStatus(' 卡密已复制', 'success');
                 }
-            }
-        });
-
-        document.getElementById('copyQrBtn').addEventListener('click', function() {
-            var text = document.getElementById('qrTokenDisplay').textContent;
-            if (text) {
-                navigator.clipboard.writeText(text).then(function() {
-                    showStatus(' 二维码链接已复制', 'success');
-                }).catch(function() {
-                    var range = document.createRange();
-                    var el = document.getElementById('qrTokenDisplay');
-                    range.selectNode(el);
-                    window.getSelection().removeAllRanges();
-                    window.getSelection().addRange(range);
-                    document.execCommand('copy');
-                    showStatus(' 二维码链接已复制', 'success');
-                });
             }
         });
 

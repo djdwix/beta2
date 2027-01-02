@@ -252,7 +252,6 @@ async function loadMailList() {
                 'box_reward': '盲盒开箱',
                 'pool_reward': '积分瓜分',
                 'newbie_pool': '新人奖池',
-                'daifu_purchase': '代付购买'
             };
             var sourceText = sourceMap[source] || source || '系统';
             var sourceBadge = '';

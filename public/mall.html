@@ -1,2343 +1,1955 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
-    <title>积分商城</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <link rel="stylesheet" href="style.css">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            font-family: 'Segoe UI', 'PingFang SC', Roboto, 'Helvetica Neue', sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            padding: 20px;
-        }
-        .mall-container {
-            background: rgba(255, 255, 255, 0.98);
-            border-radius: 32px;
-            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-            overflow: hidden;
-            width: 100%;
-            max-width: 900px;
-            margin: 0 auto;
-            animation: slideUp 0.6s ease-out;
-            position: relative;
-            z-index: 1;
-            padding: 32px;
-        }
-        @keyframes slideUp {
-            from { opacity: 0; transform: translateY(30px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-        .mall-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 16px;
-            margin-bottom: 24px;
-            padding-bottom: 16px;
-            border-bottom: 2px solid #f0f0f0;
-        }
-        .mall-header .left {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-            flex-wrap: wrap;
-        }
-        .mall-header h1 { font-size: 24px; color: #333; }
-        .mall-header .user-info { font-size: 14px; color: #666; }
-        .mall-header .points-display { font-size: 14px; font-weight: 600; color: #667eea; }
-        .mall-header .mail-link {
-            position: relative;
-            padding: 4px 12px;
-            background: rgba(102,126,234,0.1);
-            border-radius: 20px;
-            color: #667eea;
-            text-decoration: none;
-            font-size: 13px;
-            transition: all 0.3s;
-        }
-        .mall-header .mail-link:hover { background: rgba(102,126,234,0.2); }
-        .mall-header .mail-link .mail-badge {
-            position: absolute;
-            top: -6px;
-            right: -6px;
-            background: #e74c3c;
-            color: white;
-            border-radius: 50%;
-            padding: 0 5px;
-            font-size: 10px;
-            font-weight: 700;
-            min-width: 18px;
-            text-align: center;
-            line-height: 18px;
-        }
-        .mall-header .back-link {
-            color: #888;
-            text-decoration: none;
-            font-size: 14px;
-            padding: 6px 16px;
-            border-radius: 20px;
-            transition: all 0.3s;
-        }
-        .mall-header .back-link:hover { color: #667eea; background: rgba(102, 126, 234, 0.1); }
-        .refund-entry {
-            padding: 4px 12px;
-            background: rgba(231, 76, 60, 0.1);
-            border-radius: 20px;
-            color: #e74c3c;
-            text-decoration: none;
-            font-size: 13px;
-            transition: all 0.3s;
-            font-weight: 600;
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-        }
-        .refund-entry:hover { background: rgba(231, 76, 60, 0.2); }
-        .mall-tabs {
-            display: flex;
-            gap: 8px;
-            margin-bottom: 24px;
-            border-bottom: 2px solid #f0f0f0;
-            padding-bottom: 12px;
-            flex-wrap: wrap;
-        }
-        .mall-tabs .tab {
-            padding: 8px 20px;
-            border-radius: 40px;
-            cursor: pointer;
-            font-size: 14px;
-            font-weight: 600;
-            color: #888;
-            transition: all 0.3s;
-            border: none;
-            background: transparent;
-        }
-        .mall-tabs .tab:hover { background: rgba(102, 126, 234, 0.05); }
-        .mall-tabs .tab.active {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-        }
-        .tab-content { display: none; }
-        .tab-content.active { display: block; }
-        .card-list {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-            gap: 16px;
-        }
-        .mall-card {
-            background: #f8f9fa;
-            border-radius: 16px;
-            padding: 20px;
-            border: 2px solid #e8e8e8;
-            transition: all 0.3s;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-        .mall-card:hover {
-            border-color: #667eea;
-            transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(102, 126, 234, 0.1);
-        }
-        .mall-card .card-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-        }
-        .mall-card .card-name { font-size: 17px; font-weight: 700; color: #333; }
-        .mall-card .card-badge {
-            font-size: 11px;
-            padding: 2px 10px;
-            border-radius: 20px;
-            background: #667eea20;
-            color: #667eea;
-            font-weight: 600;
-        }
-        .mall-card .card-desc { font-size: 13px; color: #888; line-height: 1.4; }
-        .mall-card .card-price-multiplier {
-            font-size: 12px;
-            color: #e67e22;
-            background: #fef9e7;
-            padding: 4px 10px;
-            border-radius: 8px;
-            border-left: 3px solid #f39c12;
-            display: inline-block;
-            margin-bottom: 4px;
-        }
-        .mall-card .card-price-multiplier i { margin-right: 4px; }
-        .mall-card .card-warning {
-            font-size: 12px;
-            color: #e67e22;
-            background: #fef9e7;
-            padding: 6px 10px;
-            border-radius: 8px;
-            border-left: 3px solid #f39c12;
-        }
-        .mall-card .card-recycle {
-            font-size: 11px;
-            color: #888;
-            padding: 4px 0;
-        }
-        .mall-card .card-price-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 8px;
-            padding-top: 8px;
-            border-top: 1px solid #eee;
-        }
-        .mall-card .card-price { font-size: 20px; font-weight: 700; color: #667eea; }
-        .mall-card .card-price .currency { font-size: 14px; font-weight: 400; }
-        .mall-card .card-price .original {
-            font-size: 14px;
-            color: #999;
-            text-decoration: line-through;
-            font-weight: 400;
-            margin-left: 8px;
-        }
-        .mall-card .card-price .multiplier-label {
-            font-size: 12px;
-            color: #e67e22;
-            font-weight: 600;
-            margin-left: 6px;
-        }
-        .mall-card .card-actions {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            width: 100%;
-        }
-        .mall-card .card-actions .action-row {
-            display: flex;
-            gap: 8px;
-            align-items: center;
-            flex-wrap: wrap;
-        }
-        .mall-card .quantity-control {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            background: white;
-            border-radius: 40px;
-            border: 1px solid #e0e0e0;
-            overflow: hidden;
-        }
-        .mall-card .quantity-control button {
-            width: 32px;
-            height: 32px;
-            border: none;
-            background: transparent;
-            cursor: pointer;
-            font-size: 16px;
-            font-weight: 700;
-            color: #666;
-            transition: all 0.2s;
-        }
-        .mall-card .quantity-control button:hover { background: #f0f0f0; }
-        .mall-card .quantity-control button:disabled { opacity: 0.3; cursor: not-allowed; }
-        .mall-card .quantity-control span {
-            min-width: 30px;
-            text-align: center;
-            font-weight: 600;
-            font-size: 15px;
-        }
-        .mall-card .quantity-control .qty-limit-tip {
-            min-width: auto;
-            font-size: 11px;
-            font-weight: 500;
-            color: #999;
-            padding-right: 10px;
-        }
-        .mall-card .buy-btn {
-            padding: 8px 20px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            border: none;
-            border-radius: 40px;
-            font-size: 14px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.3s;
-            min-width: 80px;
-        }
-        .mall-card .buy-btn:hover:not(:disabled) {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-        }
-        .mall-card .buy-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-        .mall-card .buy-btn.purchased { background: #27ae60; }
-        .mall-card .buy-btn .spinner {
-            display: inline-block;
-            width: 14px;
-            height: 14px;
-            border: 2px solid rgba(255,255,255,0.3);
-            border-radius: 50%;
-            border-top-color: white;
-            animation: spin 0.6s linear infinite;
-        }
-        .mall-card .daifu-btn {
-            padding: 8px 20px;
-            background: linear-gradient(135deg, #f7c948, #f39c12);
-            color: #0b0e1a;
-            border: none;
-            border-radius: 40px;
-            font-size: 14px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.3s;
-            min-width: 80px;
-        }
-        .mall-card .daifu-btn:hover:not(:disabled) {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px #f7c94840;
-        }
-        .mall-card .daifu-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-        @keyframes spin { to { transform: rotate(360deg); } }
-        .toast {
-            position: fixed;
-            bottom: 80px;
-            left: 50%;
-            transform: translateX(-50%);
-            background: #27ae60;
-            color: white;
-            padding: 10px 20px;
-            border-radius: 40px;
-            font-size: 14px;
-            z-index: 2000;
-            animation: fadeInOut 2s;
-            max-width: 90%;
-            text-align: center;
-        }
-        .toast.error { background: #e74c3c; }
-        .toast.warning { background: #f39c12; }
-        .toast.info { background: #667eea; }
-        .toast.daifu { background: #f7c948; color: #0b0e1a; }
-        @keyframes fadeInOut {
-            0% { opacity: 0; transform: translateX(-50%) translateY(10px); }
-            15% { opacity: 1; transform: translateX(-50%) translateY(0); }
-            85% { opacity: 1; transform: translateX(-50%) translateY(0); }
-            100% { opacity: 0; transform: translateX(-50%) translateY(-10px); }
-        }
-        .refresh-btn {
-            padding: 6px 14px;
-            background: transparent;
-            border: 1px solid #e0e0e0;
-            border-radius: 20px;
-            cursor: pointer;
-            font-size: 12px;
-            color: #666;
-            transition: all 0.3s;
-        }
-        .refresh-btn:hover { border-color: #667eea; color: #667eea; }
-        .access-denied {
-            text-align: center;
-            padding: 40px 20px;
-            color: #e74c3c;
-        }
-        .access-denied h2 { font-size: 24px; margin-bottom: 12px; }
-        .access-denied p { color: #888; margin-bottom: 20px; }
-        .access-denied .btn {
-            padding: 12px 32px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            border: none;
-            border-radius: 40px;
-            font-size: 16px;
-            font-weight: 600;
-            cursor: pointer;
-            text-decoration: none;
-            display: inline-block;
-        }
-        .access-denied .btn:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-        }
-        .inventory-section, .coupon-section, .order-section {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-        .inventory-category {
-            background: #f8f9fa;
-            border-radius: 12px;
-            padding: 16px;
-        }
-        .inventory-category .category-title {
-            font-weight: 700;
-            font-size: 15px;
-            color: #333;
-            margin-bottom: 8px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-        .inventory-category .category-count { font-size: 12px; color: #888; font-weight: 400; }
-        .inventory-items { display: flex; flex-wrap: wrap; gap: 8px; }
-        .inventory-item {
-            background: white;
-            border-radius: 8px;
-            padding: 6px 12px;
-            border: 1px solid #e8e8e8;
-            font-size: 12px;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            font-family: monospace;
-            color: #333;
-            flex-wrap: wrap;
-        }
-        .inventory-item .expire { font-size: 10px; color: #e74c3c; }
-        .inventory-item .use-btn {
-            padding: 2px 10px;
-            background: #667eea;
-            color: white;
-            border: none;
-            border-radius: 12px;
-            font-size: 10px;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-        .inventory-item .use-btn:hover { background: #764ba2; }
-        .inventory-item .use-btn.copy-btn { background: #27ae60; }
-        .inventory-item .use-btn.copy-btn:hover { background: #1e8449; }
-        .inventory-item .use-btn.recycle { background: #e74c3c; }
-        .inventory-item .use-btn.recycle:hover { background: #c0392b; }
-        .inventory-item .use-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-        .inventory-empty { color: #bbb; font-size: 13px; padding: 8px 0; }
-        .coupon-item {
-            background: #f8f9fa;
-            border-radius: 12px;
-            padding: 14px 16px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 8px;
-            border-left: 4px solid #667eea;
-        }
-        .coupon-item .coupon-info { display: flex; flex-direction: column; gap: 2px; }
-        .coupon-item .coupon-name { font-weight: 600; font-size: 14px; color: #333; }
-        .coupon-item .coupon-desc { font-size: 12px; color: #888; }
-        .coupon-item .coupon-expire { font-size: 11px; color: #e74c3c; }
-        .order-history-item {
-            background: #f8f9fa;
-            border-radius: 12px;
-            padding: 12px 16px;
-            margin-bottom: 8px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 8px;
-            transition: all 0.2s;
-        }
-        .order-history-item:hover { background: #f0f2ff; }
-        .order-history-item .order-info { display: flex; flex-direction: column; gap: 2px; }
-        .order-history-item .order-name { font-weight: 600; font-size: 14px; color: #333; }
-        .order-history-item .order-time { font-size: 12px; color: #888; }
-        .order-history-item .order-expire-timer { font-size: 12px; color: #e74c3c; font-weight: 600; }
-        .order-history-item .order-status {
-            font-size: 12px;
-            padding: 2px 12px;
-            border-radius: 20px;
-            font-weight: 600;
-        }
-        .order-status.pending { background: #f39c1220; color: #f39c12; }
-        .order-status.paid { background: #27ae6020; color: #27ae60; }
-        .order-status.expired { background: #e74c3c20; color: #e74c3c; }
-        .order-status.cancelled { background: #e74c3c20; color: #e74c3c; }
-        .order-status.refunded { background: #f39c1220; color: #f39c12; }
-        .order-status.frozen { background: #a78bfa20; color: #a78bfa; }
-        .order-history-item .order-pay-btn {
-            padding: 4px 16px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            border: none;
-            border-radius: 20px;
-            font-size: 12px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.3s;
-        }
-        .order-history-item .order-pay-btn:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-        }
-        .order-history-item .order-pay-btn:active { transform: scale(0.95); }
-        .order-history-item .order-pay-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
-        .order-history-item .order-refund-btn {
-            padding: 4px 16px;
-            background: linear-gradient(135deg, #e74c3c, #c0392b);
-            color: white;
-            border: none;
-            border-radius: 20px;
-            font-size: 12px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.3s;
-            text-decoration: none;
-            display: inline-block;
-        }
-        .order-history-item .order-refund-btn:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(231, 76, 60, 0.3);
-        }
-        .order-history-item .order-refund-btn:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-            transform: none;
-        }
-        .order-history-item .order-refund-btn.refunded {
-            background: #27ae60;
-        }
-        .order-history-item .order-refund-btn.refunded:hover {
-            transform: none;
-            box-shadow: none;
-        }
-        .order-history-empty { color: #bbb; text-align: center; padding: 30px 0; }
-        .loading-spinner {
-            display: inline-block;
-            width: 24px;
-            height: 24px;
-            border: 3px solid #f0f0f0;
-            border-radius: 50%;
-            border-top-color: #667eea;
-            animation: spin 0.6s linear infinite;
-            margin: 20px auto;
-        }
-        .badge-count {
-            background: #e74c3c;
-            color: white;
-            border-radius: 50%;
-            padding: 0 8px;
-            font-size: 11px;
-            margin-left: 4px;
-            display: none;
-        }
-        .access-check-toast {
-            position: fixed;
-            top: 20px;
-            left: 50%;
-            transform: translateX(-50%);
-            padding: 12px 24px;
-            border-radius: 12px;
-            font-size: 14px;
-            font-weight: 600;
-            z-index: 3000;
-            animation: slideDown 0.5s ease-out;
-            max-width: 90%;
-            text-align: center;
-            box-shadow: 0 8px 30px rgba(0,0,0,0.2);
-        }
-        .access-check-toast.warning { background: #f39c12; color: white; }
-        .access-check-toast.error { background: #e74c3c; color: white; }
-        .access-check-toast.success { background: #27ae60; color: white; }
-        @keyframes slideDown {
-            from { opacity: 0; transform: translateX(-50%) translateY(-20px); }
-            to { opacity: 1; transform: translateX(-50%) translateY(0); }
-        }
-        .order-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-        .loading-products { text-align: center; padding: 40px 0; color: #888; }
-        .mail-notice {
-            background: linear-gradient(135deg, #667eea20, #764ba220);
-            border-radius: 12px;
-            padding: 12px 16px;
-            margin-bottom: 16px;
-            border-left: 4px solid #667eea;
-            font-size: 13px;
-            color: #555;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            flex-wrap: wrap;
-        }
-        .mail-notice .mail-link-btn {
-            padding: 6px 16px;
-            background: linear-gradient(135deg, #667eea, #764ba2);
-            color: white;
-            border: none;
-            border-radius: 40px;
-            cursor: pointer;
-            font-size: 12px;
-            font-weight: 600;
-            text-decoration: none;
-            transition: all 0.3s;
-        }
-        .mail-notice .mail-link-btn:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(102,126,234,0.3); }
-        .fund-link {
-            display: inline-block;
-            padding: 4px 12px;
-            background: rgba(102,126,234,0.1);
-            border-radius: 20px;
-            color: #667eea;
-            text-decoration: none;
-            font-size: 13px;
-            transition: all 0.3s;
-            margin-left: 4px;
-        }
-        .fund-link:hover { background: rgba(102,126,234,0.2); }
-        .order-refund-info {
-            font-size: 11px;
-            color: #f39c12;
-            margin-top: 2px;
-        }
-        .order-frozen-info {
-            font-size: 11px;
-            color: #a78bfa;
-            margin-top: 2px;
-        }
-        .order-cancelled-info {
-            font-size: 11px;
-            color: #e74c3c;
-            margin-top: 2px;
-        }
-        .error-boundary {
-            padding: 20px;
-            margin: 16px 0;
-            background: #fef2f2;
-            border: 1px solid #fecaca;
-            border-radius: 12px;
-            color: #dc2626;
-            text-align: center;
-        }
-        .error-boundary .retry-btn {
-            margin-top: 12px;
-            padding: 8px 24px;
-            background: #dc2626;
-            color: white;
-            border: none;
-            border-radius: 40px;
-            cursor: pointer;
-            font-weight: 600;
-        }
-        .error-boundary .retry-btn:hover { background: #b91c1c; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#070b14">
+<title>积分商城</title>
+<style>
+:root{
+  --bg:#070b14;
+  --bg-2:#0b1120;
+  --panel:#101a2e;
+  --panel-2:#152138;
+  --panel-3:#1b2944;
+  --line:rgba(255,255,255,.08);
+  --line-strong:rgba(255,255,255,.14);
+  --text:#e9edf8;
+  --muted:#8b97b4;
+  --dim:#5f6b87;
+  --gold:#f7c948;
+  --gold-2:#f39c12;
+  --violet:#6d7cff;
+  --violet-2:#9a6bff;
+  --green:#34d399;
+  --red:#f87171;
+  --amber:#fbbf24;
+  --radius:20px;
+  --shadow:0 18px 48px -20px rgba(0,0,0,.85);
+  --font:'Segoe UI','PingFang SC','Hiragino Sans GB',Roboto,'Helvetica Neue',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{
+  font-family:var(--font);
+  color:var(--text);
+  min-height:100vh;
+  background:
+    radial-gradient(1100px 620px at 12% -10%, rgba(109,124,255,.22), transparent 60%),
+    radial-gradient(900px 520px at 92% 0%, rgba(247,201,72,.14), transparent 55%),
+    radial-gradient(760px 520px at 50% 110%, rgba(154,107,255,.16), transparent 60%),
+    var(--bg);
+  background-attachment:fixed;
+  padding:0 0 56px;
+}
+body::before{
+  content:'';
+  position:fixed;
+  inset:0;
+  background-image:linear-gradient(rgba(255,255,255,.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.028) 1px, transparent 1px);
+  background-size:56px 56px;
+  mask-image:radial-gradient(circle at 50% 0%, #000 0%, transparent 72%);
+  -webkit-mask-image:radial-gradient(circle at 50% 0%, #000 0%, transparent 72%);
+  pointer-events:none;
+  z-index:0;
+}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+button:disabled{cursor:not-allowed}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:8px}
+::selection{background:rgba(247,201,72,.3)}
 
-        .adblock-notice {
-            background: #fef3c7;
-            border-radius: 12px;
-            padding: 12px 16px;
-            margin-top: 16px;
-            border-left: 4px solid #f59e0b;
-            font-size: 12px;
-            color: #92400e;
-            display: flex;
-            align-items: flex-start;
-            gap: 10px;
-        }
-        .adblock-notice i {
-            font-size: 16px;
-            color: #d97706;
-            margin-top: 1px;
-        }
-        .adblock-notice strong {
-            color: #78350f;
-        }
-        .adblock-notice .discord-link {
-            color: #5865F2;
-            text-decoration: none;
-            font-weight: 600;
-        }
-        .adblock-notice .discord-link:hover {
-            text-decoration: underline;
-        }
+.topbar{
+  position:sticky;top:0;z-index:40;
+  backdrop-filter:blur(18px);
+  -webkit-backdrop-filter:blur(18px);
+  background:rgba(7,11,20,.78);
+  border-bottom:1px solid var(--line);
+}
+.topbar-inner{
+  max-width:1120px;margin:0 auto;
+  padding:14px 20px;
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand-logo{
+  width:38px;height:38px;flex:0 0 auto;
+  display:grid;place-items:center;
+  border-radius:12px;
+  background:linear-gradient(135deg, rgba(247,201,72,.22), rgba(247,201,72,.06));
+  border:1px solid rgba(247,201,72,.35);
+  font-size:19px;
+}
+.brand-text{display:flex;flex-direction:column;line-height:1.2;min-width:0}
+.brand-text strong{font-size:17px;letter-spacing:.5px}
+.brand-text span{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chip-points{
+  display:inline-flex;align-items:center;gap:7px;
+  padding:8px 14px;border-radius:999px;
+  background:linear-gradient(135deg, rgba(247,201,72,.18), rgba(243,156,18,.08));
+  border:1px solid rgba(247,201,72,.34);
+  color:#ffe9a8;font-weight:600;font-size:13px;white-space:nowrap;
+}
+.chip-points b{font-size:14px;color:#fff}
+.icon-link,.pill-link{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:8px 13px;border-radius:999px;
+  border:1px solid var(--line);
+  background:rgba(255,255,255,.03);
+  color:#cfd7ea;font-size:13px;white-space:nowrap;
+  transition:.18s ease;
+}
+.icon-link:hover,.pill-link:hover{background:rgba(255,255,255,.08);border-color:var(--line-strong);transform:translateY(-1px)}
+.badge-dot{
+  min-width:18px;height:18px;padding:0 5px;
+  display:inline-grid;place-items:center;
+  border-radius:999px;background:var(--red);color:#fff;
+  font-size:11px;font-weight:700;line-height:1;
+}
+.btn-refresh{
+  width:38px;height:38px;border-radius:12px;
+  display:grid;place-items:center;
+  border:1px solid var(--line);background:rgba(255,255,255,.03);
+  font-size:15px;color:#cfd7ea;transition:.2s ease;
+}
+.btn-refresh:hover{background:rgba(255,255,255,.09);transform:rotate(90deg)}
+.btn-refresh.spinning{animation:spin .9s linear infinite}
 
-        .price-multiplier-info {
-            background: #667eea15;
-            border-radius: 12px;
-            padding: 12px 16px;
-            margin-bottom: 16px;
-            border: 1px solid #667eea20;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 8px;
-        }
-        .price-multiplier-info .label {
-            font-size: 13px;
-            color: #555;
-        }
-        .price-multiplier-info .multiplier-value {
-            font-size: 18px;
-            font-weight: 700;
-            color: #e67e22;
-        }
-        .price-multiplier-info .effective-points {
-            font-size: 14px;
-            font-weight: 600;
-            color: #667eea;
-        }
-        .price-multiplier-info .tier-info {
-            font-size: 11px;
-            color: #888;
-        }
+.wrap{position:relative;z-index:1;max-width:1120px;margin:0 auto;padding:22px 20px 0}
+.hero{
+  position:relative;overflow:hidden;
+  border-radius:26px;
+  border:1px solid var(--line);
+  background:linear-gradient(140deg, rgba(21,33,56,.96), rgba(13,19,34,.92));
+  box-shadow:var(--shadow);
+  padding:24px;
+  display:grid;gap:20px;
+  grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);
+}
+.hero::after{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(520px 240px at 100% 0%, rgba(247,201,72,.16), transparent 70%),
+    radial-gradient(420px 220px at 0% 120%, rgba(109,124,255,.18), transparent 70%);
+}
+.hero-main{position:relative;z-index:1;display:flex;flex-direction:column;gap:10px;justify-content:center}
+.hero-eyebrow{font-size:12px;letter-spacing:3px;color:var(--gold);text-transform:uppercase}
+.hero h1{font-size:clamp(22px,3.4vw,30px);letter-spacing:1px;font-weight:800}
+.hero h1 em{font-style:normal;background:linear-gradient(120deg,#ffe9a8,var(--gold),#ff9f43);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero-sub{color:var(--muted);font-size:13px;line-height:1.7}
+.hero-sub b{color:#dfe6f7;font-weight:600}
+.stats{position:relative;z-index:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-self:center}
+.stat{
+  padding:14px 12px;border-radius:16px;text-align:center;
+  background:rgba(255,255,255,.035);
+  border:1px solid var(--line);
+}
+.stat-label{font-size:11px;color:var(--dim);letter-spacing:1px;margin-bottom:6px}
+.stat-value{font-size:17px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat-value.gold{color:var(--gold)}
+.stat-value.violet{color:#aab4ff}
+.stat-value.green{color:var(--green)}
+.stat-hint{font-size:10px;color:var(--dim);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-        @media (max-width: 600px) {
-            .mall-container { padding: 20px; }
-            .card-list { grid-template-columns: 1fr; }
-            .mall-header { flex-direction: column; text-align: center; }
-            .mall-header .left { flex-wrap: wrap; justify-content: center; }
-            .mall-card .card-actions .action-row { flex-wrap: wrap; justify-content: center; }
-            .mall-tabs { flex-wrap: wrap; justify-content: center; }
-            .mall-tabs .tab { font-size: 12px; padding: 6px 14px; }
-            .order-history-item { flex-direction: column; text-align: center; }
-            .order-actions { justify-content: center; }
-            .mall-card .daifu-btn { width: 100%; }
-            .price-multiplier-info { flex-direction: column; text-align: center; }
-        }
-    </style>
+.banner{
+  margin-top:14px;
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:13px 16px;border-radius:16px;
+  font-size:13px;line-height:1.6;
+  border:1px solid var(--line);
+  background:rgba(255,255,255,.035);
+  color:#d5dcf0;
+}
+.banner.gold{background:linear-gradient(135deg, rgba(247,201,72,.14), rgba(247,201,72,.04));border-color:rgba(247,201,72,.32);color:#ffe9a8}
+.limit-bar{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 14px;margin:12px 0 0;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.025);font-size:12px;color:var(--muted);line-height:1.6}
+.limit-bar b{color:#dfe6f7;font-weight:600}
+.limit-bar .warn b{color:#ff9f9f}
+.card-limit{margin-top:8px;font-size:12px;color:var(--muted);line-height:1.7}
+.card-limit b{color:#dfe6f7;font-weight:600}
+.card-limit.warn b{color:#ff9f9f}
+.card-limit[hidden]{display:none}
+.banner.blue{background:linear-gradient(135deg, rgba(109,124,255,.16), rgba(109,124,255,.04));border-color:rgba(109,124,255,.32)}
+.banner .spacer{margin-left:auto}
+.banner a{
+  padding:6px 14px;border-radius:999px;font-weight:600;font-size:12px;
+  background:rgba(255,255,255,.1);border:1px solid var(--line-strong);
+  white-space:nowrap;
+}
+.banner a:hover{background:rgba(255,255,255,.18)}
+
+.tabs{
+  position:sticky;top:67px;z-index:30;
+  margin:18px 0 16px;
+  display:flex;gap:6px;overflow-x:auto;
+  padding:6px;
+  border-radius:18px;
+  border:1px solid var(--line);
+  background:rgba(10,16,29,.82);
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+  scrollbar-width:none;
+}
+.tabs::-webkit-scrollbar{display:none}
+.tab{
+  flex:1 0 auto;
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  padding:11px 18px;border-radius:13px;
+  font-size:13.5px;font-weight:600;color:var(--muted);
+  white-space:nowrap;transition:.18s ease;
+}
+.tab:hover{color:#dfe6f7;background:rgba(255,255,255,.05)}
+.tab.active{
+  color:#0c1220;
+  background:linear-gradient(135deg,var(--gold),var(--gold-2));
+  box-shadow:0 8px 22px -10px rgba(247,201,72,.65);
+}
+.tab .count{
+  min-width:18px;height:18px;padding:0 5px;
+  display:inline-grid;place-items:center;
+  border-radius:999px;font-size:11px;font-weight:700;
+  background:rgba(255,255,255,.22);color:inherit;
+}
+.tab:not(.active) .count{background:rgba(109,124,255,.28);color:#c9d0ff}
+
+.panel{animation:rise .32s ease both}
+.grid{
+  display:grid;gap:14px;
+  grid-template-columns:repeat(auto-fill,minmax(320px,1fr));
+}
+.card{
+  position:relative;
+  border-radius:var(--radius);
+  border:1px solid var(--line);
+  background:linear-gradient(160deg, rgba(21,33,56,.95), rgba(13,19,34,.94));
+  padding:18px;
+  display:flex;flex-direction:column;gap:11px;
+  transition:transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+  overflow:hidden;
+}
+.card::before{
+  content:'';position:absolute;left:0;right:0;top:0;height:3px;
+  background:linear-gradient(90deg, transparent, var(--accent,#6d7cff), transparent);
+  opacity:.8;
+}
+.card[data-type="point"]{--accent:#6d7cff}
+.card[data-type="premium_point"]{--accent:#34d399}
+.card[data-type="special_point"]{--accent:#f7c948}
+.card[data-type="premium_boost"]{--accent:#ec4899}
+.card[data-type="makeup"]{--accent:#fbbf24}
+.card[data-type="gamblers"]{--accent:#f43f5e}
+.card[data-type="box"]{--accent:#a78bfa}
+.card[data-type="scratch"]{--accent:#22d3ee}
+.card:hover{transform:translateY(-3px);border-color:var(--line-strong);box-shadow:0 22px 44px -26px rgba(0,0,0,.95)}
+.card-head{display:flex;align-items:flex-start;gap:10px}
+.card-title{font-size:16px;font-weight:700;line-height:1.4;flex:1;min-width:0}
+.card-tag{
+  flex:0 0 auto;
+  padding:4px 10px;border-radius:999px;
+  font-size:11px;font-weight:600;letter-spacing:.4px;
+  color:var(--gold);background:rgba(247,201,72,.12);
+  border:1px solid rgba(247,201,72,.28);
+}
+.card-tag.hot{color:#ffb4b4;background:rgba(248,113,113,.12);border-color:rgba(248,113,113,.3)}
+.card-tag.rare{color:#c4b5fd;background:rgba(167,139,250,.14);border-color:rgba(167,139,250,.32)}
+.card-desc{font-size:13px;color:var(--muted);line-height:1.7;flex:1}
+.card-meta{display:flex;flex-wrap:wrap;gap:7px}
+.meta{
+  font-size:11.5px;
+  padding:5px 10px;border-radius:9px;
+  border:1px solid var(--line);
+  background:rgba(255,255,255,.035);
+  color:#b8c2da;
+}
+.meta.warn{color:#ffd9a8;background:rgba(251,191,36,.08);border-color:rgba(251,191,36,.26)}
+.meta.recycle{color:#a9b6ff;background:rgba(109,124,255,.09);border-color:rgba(109,124,255,.26)}
+.price-line{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
+.price{font-size:23px;font-weight:800;color:var(--gold);font-variant-numeric:tabular-nums;letter-spacing:.3px}
+.price small{font-size:13px;font-weight:600;margin-right:3px}
+.orig{font-size:12px;color:var(--dim);text-decoration:line-through}
+.mult{font-size:11px;color:#ffb199;padding:3px 7px;border-radius:7px;background:rgba(248,113,113,.12)}
+.welfare-chip{font-size:11px;color:#ffd9a8;padding:3px 8px;border-radius:7px;background:rgba(251,191,36,.14);border:1px solid rgba(251,191,36,.3)}
+.card-foot{display:flex;align-items:center;gap:10px;margin-top:2px;flex-wrap:wrap}
+.stepper{
+  display:inline-flex;align-items:center;
+  border-radius:12px;overflow:hidden;
+  border:1px solid var(--line-strong);
+  background:rgba(255,255,255,.03);
+}
+.stepper button{
+  width:34px;height:36px;display:grid;place-items:center;
+  font-size:16px;color:#cfd7ea;transition:.15s ease;
+}
+.stepper button:hover:not(:disabled){background:rgba(255,255,255,.09)}
+.stepper button:disabled{color:var(--dim);opacity:.5}
+.stepper .qty{
+  min-width:38px;text-align:center;
+  font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;
+}
+.fixed-limit{
+  padding:9px 12px;border-radius:11px;
+  font-size:12px;color:#ffd9a8;
+  background:rgba(251,191,36,.08);
+  border:1px solid rgba(251,191,36,.24);
+  white-space:nowrap;
+}
+.card-actions{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  padding:10px 18px;border-radius:12px;
+  font-size:13px;font-weight:700;letter-spacing:.3px;
+  transition:.18s ease;white-space:nowrap;
+  border:1px solid transparent;
+}
+.btn-buy{background:linear-gradient(135deg,var(--gold),var(--gold-2));color:#0c1220;box-shadow:0 10px 24px -14px rgba(247,201,72,.8)}
+.btn-buy:hover:not(:disabled){filter:brightness(1.06);transform:translateY(-1px)}
+.btn-ghost{background:rgba(255,255,255,.045);border-color:var(--line-strong);color:#dbe3f5}
+.btn-ghost:hover:not(:disabled){background:rgba(255,255,255,.1);transform:translateY(-1px)}
+.btn:disabled{opacity:.45;filter:grayscale(.4);transform:none!important;box-shadow:none}
+.btn .spinner{width:14px;height:14px;border-radius:50%;border:2px solid rgba(12,18,32,.35);border-top-color:#0c1220;animation:spin .8s linear infinite}
+
+.section-head{display:flex;align-items:center;gap:10px;margin:4px 0 12px;flex-wrap:wrap}
+.section-head h2{font-size:15px;letter-spacing:.6px}
+.section-head .hint{font-size:12px;color:var(--dim)}
+.section-head .spacer{margin-left:auto}
+
+.empty{
+  padding:54px 20px;text-align:center;
+  border-radius:var(--radius);
+  border:1px dashed var(--line-strong);
+  background:rgba(255,255,255,.02);
+  color:var(--muted);font-size:13.5px;line-height:2;
+}
+.empty .big{font-size:34px;display:block;margin-bottom:8px;filter:saturate(.9)}
+.empty a{color:var(--gold);font-weight:600}
+
+.inv-group{
+  border-radius:var(--radius);
+  border:1px solid var(--line);
+  background:rgba(13,19,34,.6);
+  overflow:hidden;margin-bottom:12px;
+}
+.inv-head{
+  display:flex;align-items:center;gap:10px;
+  padding:14px 16px;
+  background:rgba(255,255,255,.03);
+  border-bottom:1px solid var(--line);
+  font-size:13.5px;font-weight:700;
+}
+.inv-head .count{
+  margin-left:auto;font-size:11.5px;color:var(--dim);font-weight:500;
+}
+.inv-row{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:12px 16px;
+  border-bottom:1px solid rgba(255,255,255,.045);
+  font-size:13px;
+}
+.inv-row:last-child{border-bottom:0}
+.inv-row:hover{background:rgba(255,255,255,.02)}
+.inv-code{
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:12.5px;letter-spacing:.6px;color:#dbe3f5;
+  word-break:break-all;
+}
+.inv-exp{font-size:11.5px;color:var(--dim)}
+.inv-exp.soon{color:var(--amber)}
+.inv-exp.critical{color:var(--red)}
+.inv-actions{margin-left:auto;display:flex;gap:7px;flex-wrap:wrap}
+.btn-sm{
+  padding:6px 13px;border-radius:9px;
+  font-size:12px;font-weight:600;
+  background:linear-gradient(135deg,var(--gold),var(--gold-2));color:#0c1220;
+}
+.btn-sm:hover{filter:brightness(1.07)}
+.btn-sm.ghost{background:rgba(255,255,255,.05);border:1px solid var(--line-strong);color:#dbe3f5}
+.btn-sm.ghost:hover{background:rgba(255,255,255,.11)}
+.btn-sm.cyan{background:linear-gradient(135deg,#22d3ee,#0ea5e9);color:#04121c}
+
+.coupon-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.ticket{
+  position:relative;
+  border-radius:18px;overflow:hidden;
+  border:1px solid rgba(247,201,72,.3);
+  background:linear-gradient(135deg, rgba(247,201,72,.12), rgba(21,33,56,.9) 65%);
+  padding:18px;
+  display:flex;gap:14px;align-items:center;
+}
+.ticket::before,.ticket::after{
+  content:'';position:absolute;left:118px;width:16px;height:16px;border-radius:50%;
+  background:var(--bg);
+}
+.ticket::before{top:-8px}
+.ticket::after{bottom:-8px}
+.ticket-side{
+  flex:0 0 96px;text-align:center;
+  border-right:1px dashed rgba(247,201,72,.3);
+  padding-right:12px;
+}
+.ticket-side .amt{font-size:24px;font-weight:800;color:var(--gold);line-height:1.1}
+.ticket-side .cur{font-size:11px;color:var(--dim)}
+.ticket-main{flex:1;min-width:0}
+.ticket-name{font-size:14px;font-weight:700;margin-bottom:4px}
+.ticket-desc{font-size:12px;color:var(--muted);line-height:1.6}
+.ticket-exp{font-size:11px;color:var(--dim);margin-top:6px}
+.ticket-exp.soon{color:var(--amber)}
+
+.order-list{display:flex;flex-direction:column;gap:10px}
+.order{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:14px 16px;border-radius:16px;
+  border:1px solid var(--line);
+  background:rgba(13,19,34,.66);
+  transition:border-color .18s ease;
+}
+.order:hover{border-color:var(--line-strong)}
+.order-main{flex:1;min-width:200px}
+.order-name{font-size:14px;font-weight:600}
+.order-sub{font-size:12px;color:var(--dim);margin-top:4px;line-height:1.6}
+.order-sub b{color:#cfd7ea;font-weight:600}
+.order-timer{font-size:11.5px;color:var(--amber);margin-top:4px;font-variant-numeric:tabular-nums}
+.order-side{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+.pill{
+  padding:4px 11px;border-radius:999px;
+  font-size:11.5px;font-weight:600;white-space:nowrap;
+  border:1px solid transparent;
+}
+.pill.pending{color:#ffd9a8;background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.28)}
+.pill.paid{color:#a7f3d0;background:rgba(52,211,153,.12);border-color:rgba(52,211,153,.28)}
+.pill.cancelled,.pill.expired{color:#fecaca;background:rgba(248,113,113,.1);border-color:rgba(248,113,113,.26)}
+.pill.refunded{color:#bfdbfe;background:rgba(96,165,250,.12);border-color:rgba(96,165,250,.28)}
+.pill.frozen{color:#ddd6fe;background:rgba(167,139,250,.12);border-color:rgba(167,139,250,.28)}
+.pill.delivered{color:#a7f3d0;background:rgba(52,211,153,.1);border-color:rgba(52,211,153,.24)}
+.order-note{font-size:11.5px;color:var(--dim)}
+
+.skeleton{animation:pulse 1.4s ease-in-out infinite;background:linear-gradient(90deg, rgba(255,255,255,.045), rgba(255,255,255,.09), rgba(255,255,255,.045));background-size:300% 100%;border-radius:12px}
+.sk-card{height:196px;border-radius:var(--radius)}
+.sk-row{height:58px;border-radius:14px;margin-bottom:10px}
+
+.state-screen{
+  max-width:520px;margin:12vh auto 0;
+  padding:34px 26px;text-align:center;
+  border-radius:26px;
+  border:1px solid var(--line);
+  background:linear-gradient(160deg, rgba(21,33,56,.96), rgba(13,19,34,.96));
+  box-shadow:var(--shadow);
+  position:relative;z-index:2;
+}
+.state-screen .glyph{font-size:44px;display:block;margin-bottom:12px}
+.state-screen h2{font-size:19px;margin-bottom:10px}
+.state-screen p{font-size:13.5px;color:var(--muted);line-height:1.8;margin-bottom:18px}
+.state-screen .btn{min-width:160px}
+
+.modal{
+  position:fixed;inset:0;z-index:90;
+  display:flex;align-items:center;justify-content:center;
+  padding:18px;
+  background:rgba(4,7,13,.72);
+  backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);
+  animation:fade .18s ease both;
+}
+.modal-panel{
+  width:min(520px,100%);
+  max-height:88vh;overflow:auto;
+  border-radius:24px;
+  border:1px solid var(--line-strong);
+  background:linear-gradient(160deg,#151f35,#0e1526);
+  box-shadow:0 40px 90px -30px rgba(0,0,0,.95);
+  padding:24px;
+  animation:pop .22s cubic-bezier(.16,1,.3,1) both;
+}
+.modal-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:8px}
+.modal-head h3{font-size:17px;flex:1}
+.modal-x{
+  width:32px;height:32px;border-radius:10px;display:grid;place-items:center;
+  border:1px solid var(--line);color:var(--muted);font-size:15px;
+}
+.modal-x:hover{background:rgba(255,255,255,.08);color:#fff}
+.modal-sub{font-size:12.5px;color:var(--muted);line-height:1.8;margin-bottom:16px}
+.modal-foot{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.modal-foot .btn{flex:1;min-width:130px}
+.field-label{display:block;font-size:12.5px;color:#c9d1e8;margin:0 0 7px}
+.select{
+  width:100%;padding:11px 12px;border-radius:12px;
+  border:1px solid var(--line-strong);background:#0b1220;color:var(--text);
+  font-size:13.5px;margin-bottom:12px;
+}
+.select:focus{outline:none;border-color:rgba(247,201,72,.6)}
+.preview-box{
+  padding:12px 13px;border-radius:12px;
+  border:1px solid var(--line);background:rgba(255,255,255,.035);
+  font-size:12.5px;color:#c9d1e8;line-height:1.9;
+  margin-bottom:4px;
+}
+.preview-box b{color:var(--gold)}
+.reward-list{margin:14px 0 0;display:flex;flex-direction:column;gap:8px}
+.reward-item{
+  padding:11px 13px;border-radius:12px;
+  border:1px solid rgba(247,201,72,.28);
+  background:rgba(247,201,72,.08);
+  font-size:13px;line-height:1.6;color:#ffe9a8;
+}
+
+.toasts{
+  position:fixed;top:16px;left:50%;transform:translateX(-50%);
+  z-index:120;display:flex;flex-direction:column;gap:9px;align-items:center;
+  width:min(92vw,460px);pointer-events:none;
+}
+.toast{
+  pointer-events:auto;
+  padding:11px 18px;border-radius:12px;
+  font-size:13px;line-height:1.5;
+  color:#e9edf8;
+  background:rgba(21,33,56,.97);
+  border:1px solid var(--line-strong);
+  box-shadow:0 16px 40px -18px rgba(0,0,0,.9);
+  animation:drop .24s cubic-bezier(.16,1,.3,1) both;
+  max-width:100%;
+}
+.toast.success{border-color:rgba(52,211,153,.4);color:#c8f8e4}
+.toast.error{border-color:rgba(248,113,113,.45);color:#ffd2d2}
+.toast.warning{border-color:rgba(251,191,36,.45);color:#ffe9a8}
+.toast.info{border-color:rgba(109,124,255,.45);color:#dbe3ff}
+.toast.leaving{animation:lift .2s ease forwards}
+
+.foot-tip{
+  margin-top:22px;color:var(--dim);font-size:11.5px;text-align:center;line-height:1.9;
+}
+.foot-tip a{color:#9aa6c6;border-bottom:1px solid rgba(154,166,198,.35)}
+.foot-tip a:hover{color:#fff}
+
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes pop{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes drop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+@keyframes lift{to{opacity:0;transform:translateY(-8px)}}
+@keyframes pulse{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+
+@media (max-width:820px){
+  .hero{grid-template-columns:1fr}
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:640px){
+  body{padding-bottom:40px}
+  .topbar-inner{padding:11px 14px;gap:9px}
+  .brand-text span{display:none}
+  .chip-points{padding:7px 11px;font-size:12px}
+  .icon-link .label,.pill-link .label{display:none}
+  .icon-link,.pill-link{padding:8px 11px}
+  .wrap{padding:16px 14px 0}
+  .hero{padding:18px;border-radius:20px}
+  .stats{gap:7px}
+  .stat{padding:11px 7px}
+  .stat-value{font-size:14px}
+  .stat-hint{display:none}
+  .tabs{top:61px;border-radius:15px;padding:5px;margin:14px 0 13px}
+  .tab{padding:10px 13px;font-size:12.5px}
+  .grid{grid-template-columns:1fr}
+  .card{padding:15px}
+  .card-actions{margin-left:0;width:100%}
+  .card-actions .btn{flex:1}
+  .card-foot{gap:8px}
+  .modal{padding:10px;align-items:flex-end}
+  .modal-panel{border-radius:22px;padding:20px;max-height:92vh}
+  .order-main{min-width:0;flex-basis:100%}
+  .order-side{margin-left:0;width:100%;justify-content:flex-start}
+  .ticket::before,.ticket::after{left:96px}
+  .ticket-side{flex-basis:76px}
+  .state-screen{margin-top:9vh}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+</style>
 </head>
 <body>
-    <div class="mall-container" id="mallContainer">
-        <div id="accessDenied" style="display:none;" class="access-denied">
-            <h2>🚫 访问被拒绝</h2>
-            <p>您没有有效的通行卡密，请先购买通行卡密</p>
-            <a href="/gateway.html" class="btn">前往购买通行卡密</a>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-logo">🎁</div>
+      <div class="brand-text">
+        <strong>积分商城</strong>
+        <span id="brandSub">正在校验通行卡密…</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="chip-points">⭐ 积分 <b id="pointsChip">--</b></span>
+      <a href="/mail.html" class="icon-link" target="_blank" rel="noopener">📬<span class="label">邮箱</span><span class="badge-dot" id="mailBadge" hidden>0</span></a>
+      <a href="/fund.html" class="pill-link">🏦<span class="label">理财</span></a>
+      <a href="/scratch.html" class="pill-link">🎫<span class="label">刮刮乐</span></a>
+      <a href="/refund.html" class="pill-link">↩️<span class="label">退款</span></a>
+      <button class="btn-refresh" id="refreshBtn" type="button" title="刷新数据" aria-label="刷新数据">⟳</button>
+      <a href="/" class="pill-link">←<span class="label">返回</span></a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="accessDenied" class="state-screen" hidden>
+    <span class="glyph">🚫</span>
+    <h2>需要通行卡密</h2>
+    <p id="accessDeniedText">您没有有效的通行卡密，暂时无法进入积分商城。</p>
+    <a href="/gateway.html" class="btn btn-buy">前往获取通行卡密</a>
+  </section>
+
+  <section id="errorBoundary" class="state-screen" hidden>
+    <span class="glyph">⚠️</span>
+    <h2>页面加载失败</h2>
+    <p id="errorText">网络或服务异常，请稍后重试。</p>
+    <button class="btn btn-buy" id="retryBtn" type="button">重新加载</button>
+  </section>
+
+  <div id="mallRoot" hidden>
+    <section class="hero">
+      <div class="hero-main">
+        <span class="hero-eyebrow">Mall</span>
+        <h1>你好，<em id="userName">访客</em></h1>
+        <p class="hero-sub" id="heroSub">挑选你需要的卡密，购买后自动发放到邮箱。</p>
+      </div>
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-label">有效积分</div>
+          <div class="stat-value gold" id="statEffective">--</div>
+          <div class="stat-hint" id="statFundHint">含理财余额</div>
         </div>
-
-        <div id="mallContent" style="display:none;">
-            <div class="mall-header">
-                <div class="left">
-                    <h1>🎁 积分商城</h1>
-                    <span class="user-info" id="userInfo">👤 加载中...</span>
-                </div>
-                <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-                    <span class="points-display" id="pointsDisplay">⭐ 0 积分</span>
-                    <a href="/mail.html" class="mail-link" id="mailLink" target="_blank" rel="noopener">📬 邮箱 <span class="mail-badge" id="mailBadge" style="display:none;">0</span></a>
-                    <a href="/fund.html" class="fund-link">🏦 理财</a>
-                    <a href="/scratch.html" class="fund-link">🎫 刮刮乐</a>
-                    <a href="/refund.html" class="refund-entry"><i class="fas fa-undo-alt"></i> 退款</a>
-                    <button class="refresh-btn" id="refreshBtn"><i class="fas fa-sync-alt"></i></button>
-                    <a href="/" class="back-link">← 返回</a>
-                </div>
-            </div>
-
-            <div class="mail-notice" id="mailNotice" style="display:none;">
-                <span><i class="fas fa-envelope"></i> 您有未领取的商城物品，请前往邮箱领取</span>
-                <a href="/mail.html" class="mail-link-btn">📬 前往邮箱</a>
-            </div>
-
-            <div class="price-multiplier-info" id="priceMultiplierInfo">
-                <div>
-                    <span class="label">💰 有效积分</span>
-                    <span class="effective-points" id="effectivePointsDisplay">0</span>
-                </div>
-                <div>
-                    <span class="label">📊 当前价格倍率</span>
-                    <span class="multiplier-value" id="multiplierDisplay">1.00x</span>
-                </div>
-                <div class="tier-info" id="tierInfoDisplay">积分越高，价格越高</div>
-            </div>
-
-            <div class="adblock-notice">
-                <i class="fas fa-shield-alt"></i>
-                <div>
-                    <strong>⚠️ 遇到卡密使用报错？</strong>
-                    请确保您浏览器的广告拦截功能处于 <strong>关闭</strong> 状态。
-                    如果问题依旧，请前往主控台点击 <a href="/feedback.html">反馈中心</a> 联系客服进行处理。
-                </div>
-            </div>
-
-            <div class="mall-tabs">
-                <button class="tab active" data-tab="shop">🛒 商城</button>
-                <button class="tab" data-tab="inventory">🎒 背包 <span class="badge-count" id="inventoryBadge">0</span></button>
-                <button class="tab" data-tab="coupons">🎫 优惠券 <span class="badge-count" id="couponBadge">0</span></button>
-                <button class="tab" data-tab="orders">📋 订单</button>
-            </div>
-
-            <div id="errorBoundary" class="error-boundary" style="display:none;">
-                <div id="errorMessage">❌ 加载失败</div>
-                <button class="retry-btn" onclick="location.reload()">🔄 刷新重试</button>
-            </div>
-
-            <div class="tab-content active" id="tabShop">
-                <div class="card-list" id="cardList">
-                    <div class="loading-products">🔄 加载商品中...</div>
-                </div>
-            </div>
-
-            <div class="tab-content" id="tabInventory">
-                <div class="inventory-section" id="inventoryList">
-                    <div class="loading-spinner"></div>
-                </div>
-            </div>
-
-            <div class="tab-content" id="tabCoupons">
-                <div class="coupon-section" id="couponList">
-                    <div class="loading-spinner"></div>
-                </div>
-            </div>
-
-            <div class="tab-content" id="tabOrders">
-                <div class="order-section" id="orderList">
-                    <div class="loading-spinner"></div>
-                </div>
-            </div>
+        <div class="stat">
+          <div class="stat-label">价格倍率</div>
+          <div class="stat-value violet" id="statMultiplier">1.00×</div>
+          <div class="stat-hint" id="statTier">积分越高，价格越高</div>
         </div>
+        <div class="stat">
+          <div class="stat-label">账户余额</div>
+          <div class="stat-value green" id="statBalance">--</div>
+          <div class="stat-hint">积分 + 理财</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="banner gold" id="welfareBanner" hidden>
+      <span>🎉 福利时间进行中</span>
+      <span id="welfareText"></span>
+      <span class="spacer"></span>
+      <span id="welfareCountdown"></span>
     </div>
 
-    <div id="daifuModal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);z-index:10002;justify-content:center;align-items:center;">
-        <div style="background:#1a1f35;border-radius:24px;padding:32px;max-width:500px;width:90%;border:1px solid rgba(255,255,255,0.1);text-align:center;">
-            <h3 style="color:#f7c948;margin-bottom:12px;"><i class="fas fa-hand-holding-usd"></i> 🤝 代付订单已创建</h3>
-            <p style="color:#8892b0;font-size:14px;margin-bottom:16px;">分享下方二维码或链接给朋友，朋友扫码后用自己的积分帮你支付</p>
-            <div style="background:white;padding:12px;border-radius:12px;display:inline-block;margin-bottom:16px;">
-                <div id="daifuQrContainer" style="width:160px;height:160px;"></div>
-            </div>
-            <div style="background:rgba(255,255,255,0.05);border-radius:12px;padding:12px;margin-bottom:16px;">
-                <div style="font-size:12px;color:#8892b0;word-break:break-all;font-family:monospace;" id="daifuLinkDisplay"></div>
-                <button id="copyDaifuLinkBtn" style="margin-top:8px;padding:4px 16px;background:#667eea;color:white;border:none;border-radius:20px;cursor:pointer;font-size:12px;"><i class="fas fa-copy"></i> 复制链接</button>
-            </div>
-            <div style="display:flex;gap:12px;justify-content:center;">
-                <button onclick="document.getElementById('daifuModal').style.display='none'" style="padding:10px 32px;background:rgba(255,255,255,0.05);color:#8892b0;border:1px solid rgba(255,255,255,0.1);border-radius:40px;cursor:pointer;">关闭</button>
-                <a id="daifuOrderLink" href="#" style="padding:10px 32px;background:linear-gradient(135deg,#f7c948,#f39c12);color:#0b0e1a;border:none;border-radius:40px;text-decoration:none;font-weight:600;">查看订单</a>
-            </div>
-        </div>
+    <div class="banner blue" id="mailNotice" hidden>
+      <span>📬 邮箱里有未领取的商城物品</span>
+      <span class="spacer"></span>
+      <a href="/mail.html" target="_blank" rel="noopener">立即领取</a>
     </div>
 
-    <script>
-        var csrfToken = null;
-        var csrfTokenRefreshPromise = null;
-        var csrfTokenLastFetch = 0;
-        var CSRF_TOKEN_TTL = 300000;
+    <div class="limit-bar" id="limitBar" hidden></div>
 
-        function getCsrfTokenFromCookie() {
-            var cookies = document.cookie.split(';');
-            for (var i = 0; i < cookies.length; i++) {
-                var cookie = cookies[i].trim();
-                if (cookie.indexOf('csrf_token=') === 0) {
-                    return cookie.substring('csrf_token='.length, cookie.length);
-                }
-            }
-            return null;
-        }
+    <nav class="tabs" role="tablist" aria-label="商城分区">
+      <button class="tab active" type="button" role="tab" aria-selected="true" data-tab="shop">🛒 商城</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" data-tab="inventory">🎒 背包 <span class="count" id="inventoryCount" hidden>0</span></button>
+      <button class="tab" type="button" role="tab" aria-selected="false" data-tab="coupons">🎟️ 优惠券 <span class="count" id="couponCount" hidden>0</span></button>
+      <button class="tab" type="button" role="tab" aria-selected="false" data-tab="orders">📋 订单</button>
+    </nav>
 
-        function setCsrfTokenCookie(token) {
-            var expires = new Date(Date.now() + CSRF_TOKEN_TTL).toUTCString();
-            document.cookie = 'csrf_token=' + token + '; expires=' + expires + '; path=/; SameSite=Strict; Secure';
-        }
+    <section class="panel" id="tab-shop" role="tabpanel">
+      <div class="grid" id="productGrid" aria-live="polite">
+        <div class="skeleton sk-card"></div>
+        <div class="skeleton sk-card"></div>
+        <div class="skeleton sk-card"></div>
+      </div>
+    </section>
 
-        function fetchCsrfToken() {
-            if (csrfTokenRefreshPromise) {
-                return csrfTokenRefreshPromise;
-            }
+    <section class="panel" id="tab-inventory" role="tabpanel" hidden>
+      <div class="section-head">
+        <h2>我的背包</h2>
+        <span class="hint" id="inventoryHint">未过期的卡密会显示在这里</span>
+      </div>
+      <div id="inventoryPanel">
+        <div class="skeleton sk-row"></div>
+        <div class="skeleton sk-row"></div>
+      </div>
+    </section>
 
-            if (csrfToken && (Date.now() - csrfTokenLastFetch) < CSRF_TOKEN_TTL) {
-                return Promise.resolve(csrfToken);
-            }
+    <section class="panel" id="tab-coupons" role="tabpanel" hidden>
+      <div class="section-head">
+        <h2>我的优惠券</h2>
+        <span class="hint">下单时自动匹配可用优惠</span>
+      </div>
+      <div id="couponPanel">
+        <div class="skeleton sk-row"></div>
+      </div>
+    </section>
 
-            var cookieToken = getCsrfTokenFromCookie();
-            if (cookieToken && (Date.now() - csrfTokenLastFetch) < CSRF_TOKEN_TTL) {
-                csrfToken = cookieToken;
-                return Promise.resolve(csrfToken);
-            }
+    <section class="panel" id="tab-orders" role="tabpanel" hidden>
+      <div class="section-head">
+        <h2>订单记录</h2>
+        <span class="hint">待支付订单 5 分钟内有效</span>
+        <span class="spacer"></span>
+        <span class="hint" id="orderHint"></span>
+      </div>
+      <div id="orderPanel">
+        <div class="skeleton sk-row"></div>
+        <div class="skeleton sk-row"></div>
+      </div>
+    </section>
 
-            csrfTokenRefreshPromise = fetch('/api/csrf-token', {
-                    method: 'GET',
-                    credentials: 'include',
-                    headers: {
-                        'Accept': 'application/json'
-                    }
-                })
-                .then(function(response) {
-                    if (!response.ok) {
-                        throw new Error('Failed to fetch CSRF token: ' + response.status);
-                    }
-                    return response.json();
-                })
-                .then(function(data) {
-                    if (!data.csrf_token) {
-                        throw new Error('No CSRF token in response');
-                    }
-                    csrfToken = data.csrf_token;
-                    csrfTokenLastFetch = Date.now();
-                    setCsrfTokenCookie(csrfToken);
-                    csrfTokenRefreshPromise = null;
-                    return csrfToken;
-                })
-                .catch(function(error) {
-                    csrfTokenRefreshPromise = null;
-                    csrfToken = null;
-                    throw error;
-                });
+    <p class="foot-tip">
+      遇到卡密使用报错？请确认浏览器广告拦截已关闭；仍有问题可前往 <a href="/feedback.html">反馈中心</a> 联系客服。
+    </p>
+  </div>
+</main>
 
-            return csrfTokenRefreshPromise;
-        }
+<div class="toasts" id="toasts" aria-live="polite"></div>
 
-        fetchCsrfToken().catch(function(e) {
-            console.warn('Pre-fetch CSRF token failed:', e);
+<div class="modal" id="makeupModal" hidden>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="makeupTitle">
+    <div class="modal-head">
+      <h3 id="makeupTitle">📝 使用补签卡</h3>
+      <button class="modal-x" type="button" data-close="makeupModal" aria-label="关闭">✕</button>
+    </div>
+    <p class="modal-sub">一张补签卡补一个漏签日期，补签后会重新计算连续签到天数，并可能触发签到里程碑奖励。</p>
+    <div id="makeupBody">
+      <label class="field-label" for="makeupDate">选择补签日期</label>
+      <select class="select" id="makeupDate"></select>
+      <div class="preview-box" id="makeupPreview">正在读取漏签记录…</div>
+    </div>
+    <div class="modal-foot" id="makeupFoot">
+      <button class="btn btn-ghost" type="button" data-close="makeupModal">取消</button>
+      <button class="btn btn-buy" type="button" id="makeupConfirm" disabled>确认补签</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var CSRF_TTL = 300000;
+  var PENDING_TTL = 300000;
+  var CACHE_TTL = 60000;
+  var MAX_QTY = 5;
+  var LIMITED_TYPES = { makeup: true, gamblers: true, box: true, scratch: true };
+
+  var state = {
+    csrfToken: null,
+    csrfFetchedAt: 0,
+    csrfPromise: null,
+    key: null,
+    expireAt: 0,
+    user: null,
+    points: 0,
+    balance: 0,
+    effectivePoints: 0,
+    multiplier: 1,
+    welfareActive: false,
+    welfareDiscount: 1,
+    welfareEndAt: 0,
+    isNewUser: false,
+    products: [],
+    quantities: {},
+    inventory: null,
+    auth: null,
+    coupons: null,
+    mailTotal: 0,
+    makeupCode: '',
+    makeupPreview: null,
+    tab: 'shop',
+    initialized: false,
+    timers: {
+      access: null,
+      orders: null,
+      welfare: null,
+      mail: null,
+      csrf: null,
+      tick: null,
+      welfareTick: null
+    },
+    cache: {
+      auth: { data: null, at: 0 },
+      inventory: { data: null, at: 0 },
+      coupons: { data: null, at: 0 },
+      mail: { data: null, at: 0 },
+      gateway: { data: null, at: 0 }
+    }
+  };
+
+  var STATUS = {
+    pending: { label: '待支付', cls: 'pending' },
+    paid: { label: '已支付', cls: 'paid' },
+    cancelled: { label: '已取消', cls: 'cancelled' },
+    expired: { label: '已过期', cls: 'expired' },
+    refunded: { label: '已退款', cls: 'refunded' },
+    frozen: { label: '已冻结', cls: 'frozen' }
+  };
+
+  var BADGES = {
+    point: { text: '推荐', cls: '' },
+    premium_point: { text: '高级', cls: '' },
+    special_point: { text: '稀有', cls: 'rare' },
+    premium_boost: { text: '高级加成', cls: '' },
+    makeup: { text: '每月限购5次', cls: '' },
+    gamblers: { text: '单日限购3次', cls: 'hot' },
+    box: { text: '单日限购5次', cls: '' },
+    scratch: { text: '单日限购1次', cls: 'hot' }
+  };
+
+  var TIERS = [
+    { threshold: 500000, multiplier: 1.9, label: '50万+ · 溢价90%' },
+    { threshold: 300000, multiplier: 1.7, label: '30万+ · 溢价70%' },
+    { threshold: 200000, multiplier: 1.48, label: '20万+ · 溢价48%' },
+    { threshold: 100000, multiplier: 1.35, label: '10万+ · 溢价35%' },
+    { threshold: 50000, multiplier: 1.2, label: '5万+ · 溢价20%' }
+  ];
+
+  var INV_CATEGORIES = [
+    { key: 'pointCodes', icon: '⭐', label: '普通积分卡', use: 'point', recycle: 'point' },
+    { key: 'premiumPointCodes', icon: '💎', label: '高级积分卡', use: 'point', recycle: 'premium_point' },
+    { key: 'specialPointCodes', icon: '🌟', label: '特殊积分卡', use: 'point', recycle: 'special_point' },
+    { key: 'premiumBoostCodes', icon: '💄', label: '高级加成卡', use: 'boost', recycle: 'premium_boost' },
+    { key: 'makeupCodes', icon: '📝', label: '补签卡', use: 'makeup', recycle: '' },
+    { key: 'gamblersCodes', icon: '🎰', label: '赌神卡', use: 'gamblers', recycle: '' },
+    { key: 'boxCodes', icon: '🎁', label: '盲盒卡', use: 'box', recycle: '' },
+    { key: 'scratchCodes', icon: '🎫', label: '刮刮乐', use: 'scratch', recycle: '' }
+  ];
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  function fmt(value, digits) {
+    var n = Number(value) || 0;
+    return n.toLocaleString('zh-CN', {
+      minimumFractionDigits: digits == null ? 2 : digits,
+      maximumFractionDigits: digits == null ? 2 : digits
+    });
+  }
+
+  function show(el) { if (el) el.hidden = false; }
+  function hide(el) { if (el) el.hidden = true; }
+
+  function toast(message, type, duration) {
+    var box = $('#toasts');
+    if (!box) return;
+    var node = document.createElement('div');
+    node.className = 'toast ' + (type || 'info');
+    node.textContent = message;
+    box.appendChild(node);
+    var life = duration || 3200;
+    while (box.children.length > 4) box.removeChild(box.firstElementChild);
+    setTimeout(function () {
+      node.classList.add('leaving');
+      setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, 220);
+    }, life);
+  }
+
+  function showError(message) {
+    var el = $('#errorBoundary');
+    var text = $('#errorText');
+    if (text) text.textContent = message || '网络或服务异常，请稍后重试。';
+    if (el) el.hidden = false;
+  }
+
+  function hideError() {
+    var el = $('#errorBoundary');
+    if (el) el.hidden = true;
+  }
+
+  function getCookie(name) {
+    var parts = document.cookie ? document.cookie.split(';') : [];
+    for (var i = 0; i < parts.length; i++) {
+      var item = parts[i].trim();
+      if (item.indexOf(name + '=') === 0) return item.slice(name.length + 1);
+    }
+    return null;
+  }
+
+  function setCookie(name, value, ttl) {
+    document.cookie = name + '=' + value + '; expires=' + new Date(Date.now() + ttl).toUTCString() + '; path=/; SameSite=Strict';
+  }
+
+  function fetchCSRF() {
+    if (state.csrfPromise) return state.csrfPromise;
+    if (state.csrfToken && Date.now() - state.csrfFetchedAt < CSRF_TTL) {
+      return Promise.resolve(state.csrfToken);
+    }
+    var cached = getCookie('csrf_token');
+    if (cached) {
+      state.csrfToken = cached;
+      state.csrfFetchedAt = Date.now();
+      return Promise.resolve(cached);
+    }
+    state.csrfPromise = fetch('/api/csrf-token', {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' }
+    }).then(function (res) {
+      if (!res.ok) throw new Error('CSRF 令牌获取失败（HTTP ' + res.status + '）');
+      return res.json();
+    }).then(function (data) {
+      if (!data || !data.csrf_token) throw new Error('CSRF 令牌为空');
+      state.csrfToken = data.csrf_token;
+      state.csrfFetchedAt = Date.now();
+      setCookie('csrf_token', state.csrfToken, CSRF_TTL);
+      state.csrfPromise = null;
+      return state.csrfToken;
+    }).catch(function (err) {
+      state.csrfPromise = null;
+      state.csrfToken = null;
+      throw err;
+    });
+    return state.csrfPromise;
+  }
+
+  function parseJSON(res) {
+    return res.json().then(function (data) {
+      if (!res.ok) {
+        var error = new Error((data && data.error) || '请求失败（HTTP ' + res.status + '）');
+        error.status = res.status;
+        error.payload = data;
+        throw error;
+      }
+      return data;
+    });
+  }
+
+  function api(url, options) {
+    var opts = options || {};
+    opts.credentials = 'include';
+    opts.headers = opts.headers || {};
+    opts.headers.Accept = 'application/json';
+    if (opts.body) opts.headers['Content-Type'] = 'application/json';
+    var method = (opts.method || 'GET').toUpperCase();
+    var isWrite = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
+
+    if (!isWrite) return fetch(url, opts).then(parseJSON);
+
+    return fetchCSRF().then(function (token) {
+      opts.headers['X-CSRF-Token'] = token;
+      return fetch(url, opts);
+    }).then(function (res) {
+      if (res.status === 403) {
+        return res.json().then(function (data) {
+          if (!data || !data.csrf_error) {
+            var err = new Error((data && data.error) || '请求被拒绝');
+            err.status = 403;
+            throw err;
+          }
+          state.csrfToken = null;
+          state.csrfFetchedAt = 0;
+          state.csrfPromise = null;
+          return fetchCSRF().then(function (fresh) {
+            opts.headers['X-CSRF-Token'] = fresh;
+            return fetch(url, opts);
+          }).then(parseJSON);
         });
+      }
+      return parseJSON(res);
+    });
+  }
 
-        function apiRequest(url, options) {
-            if (!options) options = {};
-            options.credentials = 'include';
-            if (!options.headers) options.headers = {};
-            options.headers['Content-Type'] = 'application/json';
+  function cacheValid(name) {
+    var entry = state.cache[name];
+    return !!entry && entry.data !== null && Date.now() - entry.at < CACHE_TTL;
+  }
 
-            var method = (options.method || 'GET').toUpperCase();
-            if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
-                return fetchCsrfToken()
-                    .then(function(token) {
-                        options.headers['X-CSRF-Token'] = token;
-                        return fetch(url, options);
-                    })
-                    .then(function(response) {
-                        return response.json().then(function(data) {
-                            if (!response.ok) {
-                                if (response.status === 403 && data.error && data.error.includes('CSRF')) {
-                                    csrfToken = null;
-                                    csrfTokenLastFetch = 0;
-                                    return fetchCsrfToken()
-                                        .then(function(newToken) {
-                                            options.headers['X-CSRF-Token'] = newToken;
-                                            return fetch(url, options);
-                                        })
-                                        .then(function(retryResponse) {
-                                            return retryResponse.json().then(function(retryData) {
-                                                if (!retryResponse.ok) {
-                                                    throw new Error(retryData.error || '请求失败');
-                                                }
-                                                return retryData;
-                                            });
-                                        });
-                                }
-                                throw new Error(data.error || '请求失败');
-                            }
-                            return data;
-                        });
-                    });
-            }
+  function loadAuth(force) {
+    if (!force && cacheValid('auth')) return Promise.resolve(state.cache.auth.data);
+    return api('/api/check-auth').then(function (data) {
+      state.cache.auth = { data: data, at: Date.now() };
+      if (data) applyAuth(data);
+      return data;
+    });
+  }
 
-            return fetch(url, options)
-                .then(function(response) {
-                    return response.json().then(function(data) {
-                        if (!response.ok) {
-                            throw new Error(data.error || '请求失败');
-                        }
-                        return data;
-                    });
-                });
+  function loadInventory(force) {
+    if (!force && cacheValid('inventory')) return Promise.resolve(state.cache.inventory.data);
+    return api('/api/get-inventory').then(function (data) {
+      state.cache.inventory = { data: data, at: Date.now() };
+      if (data) {
+        if (data.effectivePoints != null) state.effectivePoints = data.effectivePoints;
+        if (data.priceMultiplier != null) state.multiplier = data.priceMultiplier;
+        renderPrice();
+      }
+      return data;
+    });
+  }
+
+  function loadCoupons(force) {
+    if (!force && cacheValid('coupons')) return Promise.resolve(state.cache.coupons.data);
+    return api('/api/coupons/list').then(function (data) {
+      state.cache.coupons = { data: data, at: Date.now() };
+      return data;
+    });
+  }
+
+  function loadMail(force) {
+    if (!force && cacheValid('mail')) return Promise.resolve(state.cache.mail.data);
+    return api('/api/mail/list').then(function (data) {
+      state.cache.mail = { data: data, at: Date.now() };
+      return data;
+    });
+  }
+
+  function loadGateway(force) {
+    if (!state.key) return Promise.resolve({ hasAccess: false });
+    if (!force && cacheValid('gateway')) return Promise.resolve(state.cache.gateway.data);
+    return api('/api/gateway/check-access?key=' + encodeURIComponent(state.key)).then(function (data) {
+      state.cache.gateway = { data: data, at: Date.now() };
+      return data;
+    });
+  }
+
+  function tierFor(points) {
+    for (var i = 0; i < TIERS.length; i++) {
+      if (points >= TIERS[i].threshold) return TIERS[i];
+    }
+    return { threshold: 0, multiplier: 1, label: '' };
+  }
+
+  function finalPrice(base) {
+    var price = state.welfareActive
+      ? base * state.welfareDiscount
+      : base * state.multiplier;
+    return Math.round(price * 100) / 100;
+  }
+
+  function renderPrice() {
+    var effective = $('#statEffective');
+    var multiplier = $('#statMultiplier');
+    var tierHint = $('#statTier');
+    var pointsChip = $('#pointsChip');
+    var balance = $('#statBalance');
+    var fundHint = $('#statFundHint');
+
+    if (pointsChip) pointsChip.textContent = fmt(state.points);
+    if (effective) effective.textContent = fmt(Math.round(state.effectivePoints), 0);
+    if (balance) balance.textContent = fmt(state.balance);
+    if (fundHint) fundHint.textContent = state.balance > state.points ? '含理财余额' : '账户总余额';
+    if (multiplier) multiplier.textContent = state.multiplier.toFixed(2) + '×';
+    if (tierHint) {
+      var tier = tierFor(state.effectivePoints);
+      if (state.welfareActive) {
+        tierHint.textContent = '福利价生效中';
+      } else if (tier.multiplier > 1) {
+        tierHint.textContent = tier.label;
+      } else {
+        tierHint.textContent = '积分越高，价格越高';
+      }
+    }
+    renderWelfare();
+  }
+
+  function renderWelfare() {
+    var banner = $('#welfareBanner');
+    var text = $('#welfareText');
+    if (!banner) return;
+    if (!state.welfareActive) { banner.hidden = true; return; }
+    banner.hidden = false;
+    if (text) text.textContent = '全部商品按 ' + (Math.round(state.welfareDiscount * 1000) / 10) + '% 结算，限时优惠';
+  }
+
+  function applyAuth(data) {
+    state.auth = data;
+    state.user = data.username || null;
+    state.points = Number(data.totalPointsWithFund != null ? data.totalPointsWithFund : data.totalPoints) || 0;
+    state.balance = Number(data.fundBalance != null ? data.fundBalance : state.points) || 0;
+    state.isNewUser = !!data.isNewUser;
+    if (data.effectivePoints != null) state.effectivePoints = Number(data.effectivePoints) || 0;
+    else state.effectivePoints = state.points;
+    if (data.priceMultiplier != null) state.multiplier = Number(data.priceMultiplier) || 1;
+    else state.multiplier = tierFor(state.effectivePoints).multiplier;
+    state.welfareActive = !!data.welfareActive;
+    if (data.welfareDiscount != null) state.welfareDiscount = Number(data.welfareDiscount) || 1;
+    if (data.welfareEndAt != null) {
+      state.welfareEndAt = Number(data.welfareEndAt) || 0;
+      scheduleWelfare();
+    }
+    var name = $('#userName');
+    if (name) name.textContent = state.user || '访客';
+    var sub = $('#heroSub');
+    if (sub) sub.textContent = state.isNewUser
+      ? '新用户福利已就绪，先看看大家常买的卡密吧。'
+      : '挑选你需要的卡密，购买后自动发放到邮箱。';
+    renderPrice();
+    if (state.products.length) renderProducts(state.products);
+    updateCardStates();
+  }
+
+  function scheduleWelfare() {
+    if (state.timers.welfare) clearTimeout(state.timers.welfare);
+    state.timers.welfare = null;
+    if (!state.welfareEndAt) return;
+    var delay = state.welfareEndAt - Date.now();
+    if (isNaN(delay)) return;
+    if (delay <= 0) {
+      state.welfareActive = false;
+      state.welfareDiscount = 1;
+      renderPrice();
+      if (state.products.length) renderProducts(state.products);
+      return;
+    }
+    state.timers.welfare = setTimeout(function () {
+      loadAuth(true).then(function () {
+        if (state.products.length) renderProducts(state.products);
+      }).catch(function () {});
+    }, Math.min(delay + 500, 2147483000));
+  }
+
+  function tickWelfare() {
+    var el = $('#welfareCountdown');
+    if (!el) return;
+    if (!state.welfareActive || !state.welfareEndAt) { el.textContent = ''; return; }
+    var left = state.welfareEndAt - Date.now();
+    if (left <= 0) { el.textContent = ''; return; }
+    var mins = Math.floor(left / 60000);
+    var secs = Math.floor(left % 60000 / 1000);
+    el.textContent = '剩余 ' + mins + ':' + (secs < 10 ? '0' : '') + secs;
+  }
+
+  function updateMail(data) {
+    state.mailTotal = Number(data && data.total) || 0;
+    var badge = $('#mailBadge');
+    if (badge) {
+      if (state.mailTotal > 0) {
+        badge.hidden = false;
+        badge.textContent = state.mailTotal > 99 ? '99+' : String(state.mailTotal);
+      } else {
+        badge.hidden = true;
+      }
+    }
+    var notice = $('#mailNotice');
+    if (notice) notice.hidden = state.mailTotal <= 0;
+  }
+
+  function renderProducts(products) {
+    var grid = $('#productGrid');
+    if (!grid) return;
+    if (!products || !products.length) {
+      grid.innerHTML = '<div class="empty"><span class="big">📭</span>暂无上架商品，请稍后再来看看</div>';
+      return;
+    }
+    grid.innerHTML = products.map(productCard).join('');
+    updateCardStates();
+  }
+
+  function productCard(product) {
+    var type = product.type;
+    var base = Number(product.price) || 0;
+    var price = finalPrice(base);
+    var badge = BADGES[type] || { text: base > 10 ? '稀有' : base <= 3 ? '热门' : '推荐', cls: base > 10 ? 'rare' : base <= 3 ? 'hot' : '' };
+    var qty = state.quantities[type] || 1;
+    var hasPriceChange = Math.abs(price - base) > 0.004;
+    var scratch = type === 'scratch';
+
+    var priceExtras = '';
+    if (hasPriceChange) priceExtras += '<span class="orig">原价 ' + fmt(base) + '</span>';
+    if (state.welfareActive) {
+      priceExtras += '<span class="welfare-chip">福利 ' + (Math.round(state.welfareDiscount * 1000) / 10) + '% 结算</span>';
+    } else if (state.multiplier > 1) {
+      priceExtras += '<span class="mult">×' + state.multiplier.toFixed(2) + '</span>';
+    }
+
+    var meta = '';
+    if (product.warning) meta += '<span class="meta warn">' + esc(product.warning) + '</span>';
+    if (product.recycleInfo) meta += '<span class="meta recycle">' + esc(product.recycleInfo) + '</span>';
+
+    var foot;
+    if (scratch) {
+      foot = '<span class="fixed-limit">每日限购 1 张</span>' +
+        '<div class="card-actions">' +
+        '<button class="btn btn-buy" type="button" data-action="buy" data-type="' + esc(type) + '">购买</button>' +
+        '</div>';
+    } else {
+      foot = '<div class="stepper">' +
+        '<button type="button" data-action="qty-dec" data-type="' + esc(type) + '" aria-label="减少数量"' + (qty <= 1 ? ' disabled' : '') + '>−</button>' +
+        '<span class="qty" data-qty="' + esc(type) + '">' + qty + '</span>' +
+        '<button type="button" data-action="qty-inc" data-type="' + esc(type) + '" aria-label="增加数量"' + (qty >= MAX_QTY ? ' disabled' : '') + '>+</button>' +
+        '</div>' +
+        '<div class="card-actions">' +
+        '<button class="btn btn-buy" type="button" data-action="buy" data-type="' + esc(type) + '">购买</button>' +
+        '</div>';
+    }
+
+    return '<article class="card" data-type="' + esc(type) + '">' +
+      '<div class="card-head">' +
+      '<div class="card-title">' + esc(product.name) + '</div>' +
+      '<span class="card-tag ' + badge.cls + '">' + esc(badge.text) + '</span>' +
+      '</div>' +
+      '<p class="card-desc">' + esc(product.description) + '</p>' +
+      (meta ? '<div class="card-meta">' + meta + '</div>' : '') +
+      '<div class="price-line"><span class="price"><small>⭐</small>' + fmt(price) + '</span>' + priceExtras + '</div>' +
+      (LIMITED_TYPES[type] ? '<div class="card-limit" data-limit="' + esc(type) + '" hidden></div>' : '') +
+      '<div class="card-foot">' + foot + '</div>' +
+      '</article>';
+  }
+
+  function limitSource() {
+    return state.inventory || state.auth || {};
+  }
+
+  function limitState() {
+    var src = limitSource();
+    function num(a, b) { var v = a != null ? a : b; return Number(v) || 0; }
+    var makeupMax = num(src.makeupMaxCount, 5) || 5;
+    var makeupBought = num(src.makeupMonthlyPurchases, 0);
+    var makeupUses = num(src.makeupUsedCount, 0);
+    var makeupRemaining = src.makeupRemainingPurchases != null
+      ? Math.max(0, Number(src.makeupRemainingPurchases) || 0)
+      : Math.max(0, makeupMax - makeupBought);
+    var gamblersUsed = num(src.gamblersPurchaseCount, 0);
+    var gamblersMax = num(src.gamblersMaxCount, 3) || 3;
+    var boxUsed = num(src.boxPurchaseCount, 0);
+    var boxMax = num(src.boxMaxCount, 5) || 5;
+    var scratchUsed = num(src.scratchPurchaseCount, 0);
+    var scratchMax = num(src.scratchMaxCount, 1) || 1;
+    return {
+      makeup: { used: makeupBought, max: makeupMax, remaining: makeupRemaining, uses: makeupUses, daily: false },
+      gamblers: { used: gamblersUsed, max: gamblersMax, remaining: Math.max(0, gamblersMax - gamblersUsed), daily: true },
+      box: { used: boxUsed, max: boxMax, remaining: Math.max(0, boxMax - boxUsed), daily: true },
+      scratch: { used: scratchUsed, max: scratchMax, remaining: Math.max(0, scratchMax - scratchUsed), daily: true }
+    };
+  }
+
+  function limitText(type, info) {
+    if (!info) return '';
+    var used = '<b>' + info.used + '/' + info.max + '</b>';
+    var left = '<b>' + info.remaining + '</b>';
+    if (type === 'makeup') {
+      return '本月已购 ' + used + ' · 可购剩余 ' + left + ' 次 · 本月已补签 <b>' + info.uses + '/' + info.max + '</b>';
+    }
+    return '今日已购 ' + used + ' · 剩余 ' + left + ' 次';
+  }
+
+  function updateCardStates() {
+    var limits = limitState();
+    var hasSource = !!state.inventory || !!state.auth;
+    var bar = $('#limitBar');
+    if (bar) {
+      if (!hasSource) {
+        bar.hidden = true;
+      } else {
+        var parts = [
+          '补签卡本月 <b>' + limits.makeup.used + '/' + limits.makeup.max + '</b>（剩 <b>' + limits.makeup.remaining + '</b>）',
+          '抽奖卡今日 <b>' + limits.gamblers.used + '/' + limits.gamblers.max + '</b>',
+          '盲盒今日 <b>' + limits.box.used + '/' + limits.box.max + '</b>',
+          '抽奖券今日 <b>' + limits.scratch.used + '/' + limits.scratch.max + '</b>'
+        ];
+        bar.innerHTML = '限购：' + parts.join(' · ');
+        bar.hidden = false;
+        bar.classList.toggle('warn', Object.keys(limits).some(function (k) { return limits[k].remaining <= 0; }));
+      }
+    }
+
+    Object.keys(limits).forEach(function (type) {
+      $$('[data-limit="' + type + '"]').forEach(function (el) {
+        var visible = hasSource;
+        el.hidden = !visible;
+        if (!visible) return;
+        el.innerHTML = limitText(type, limits[type]);
+        el.classList.toggle('warn', limits[type].remaining <= 0);
+      });
+    });
+
+    $$('[data-action="buy"]').forEach(function (btn) {
+      var type = btn.getAttribute('data-type');
+      var rule = limits[type];
+      if (!rule) return;
+      var full = rule.remaining <= 0;
+      btn.disabled = full;
+      btn.classList.toggle('disabled', full);
+      if (full) {
+        btn.textContent = type === 'scratch' ? '今日已购' : (type === 'makeup' ? '本月已满' : '今日已满');
+      } else {
+        btn.textContent = '购买（剩余' + rule.remaining + '次）';
+      }
+    });
+  }
+
+  function setQuantity(type, next) {
+    var value = Math.max(1, Math.min(MAX_QTY, parseInt(next, 10) || 1));
+    state.quantities[type] = value;
+    $$('[data-qty="' + type + '"]').forEach(function (el) { el.textContent = value; });
+    $$('[data-action="qty-dec"][data-type="' + type + '"]').forEach(function (el) { el.disabled = value <= 1; });
+    $$('[data-action="qty-inc"][data-type="' + type + '"]').forEach(function (el) { el.disabled = value >= MAX_QTY; });
+  }
+
+  function renderInventory(data) {
+    var panel = $('#inventoryPanel');
+    if (!panel) return;
+    state.inventory = data || null;
+    var total = 0;
+    var html = '';
+    INV_CATEGORIES.forEach(function (cat) {
+      var items = (data && data[cat.key]) || [];
+      if (!items.length) return;
+      total += items.length;
+      html += '<section class="inv-group"><div class="inv-head">' + cat.icon + ' ' + esc(cat.label) +
+        '<span class="count">' + items.length + ' 张</span></div>';
+      items.forEach(function (item) {
+        var expInfo = expiryInfo(item.expiresIn);
+        var actions = '';
+        var code = esc(item.code);
+        if (cat.use === 'point') {
+          actions += '<button class="btn-sm" type="button" data-action="use-point" data-code="' + code + '">使用</button>';
+        } else if (cat.use === 'boost') {
+          actions += '<button class="btn-sm" type="button" data-action="use-boost" data-code="' + code + '">使用</button>';
+        } else if (cat.use === 'makeup') {
+          actions += '<button class="btn-sm" type="button" data-action="use-makeup" data-code="' + code + '">使用</button>';
+        } else if (cat.use === 'gamblers') {
+          actions += '<button class="btn-sm" type="button" data-action="use-gamblers" data-code="' + code + '">使用</button>';
+        } else if (cat.use === 'box') {
+          actions += '<button class="btn-sm" type="button" data-action="use-box" data-code="' + code + '">使用</button>';
+        } else if (cat.use === 'scratch') {
+          actions += '<a class="btn-sm cyan" href="/scratch.html?code=' + encodeURIComponent(item.code) + '">去刮奖</a>';
         }
-
-        function fetchWithCSRF(url, options) {
-            if (!options) options = {};
-            options.credentials = 'include';
-            if (!options.headers) options.headers = {};
-
-            var method = (options.method || 'GET').toUpperCase();
-            if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
-                return fetchCsrfToken()
-                    .then(function(token) {
-                        options.headers['X-CSRF-Token'] = token;
-                        return fetch(url, options);
-                    });
-            }
-            return fetch(url, options);
+        if (cat.recycle && item.recyclable) {
+          actions += '<button class="btn-sm ghost" type="button" data-action="recycle" data-code="' + code + '" data-recycle="' + esc(cat.recycle) + '">回收</button>';
         }
+        html += '<div class="inv-row"><span class="inv-code">' + code + '</span>' +
+          (expInfo ? '<span class="inv-exp ' + expInfo.cls + '">' + expInfo.text + '</span>' : '') +
+          '<span class="inv-actions">' + actions + '</span></div>';
+      });
+      html += '</section>';
+    });
+    panel.innerHTML = total
+      ? html
+      : '<div class="empty"><span class="big">🎒</span>背包还是空的<br>去商城挑一张喜欢的卡密吧</div>';
 
-        var currentUser = null;
-        var userPoints = 0;
-        var cardKey = null;
-        var quantities = {};
-        var accessCheckInterval = null;
-        var checkToastTimer = null;
-        var orderRefreshInterval = null;
-        var productData = [];
-        var mailCount = 0;
-        var isInitialized = false;
-        var initRetryCount = 0;
-        var MAX_INIT_RETRIES = 3;
+    var count = $('#inventoryCount');
+    if (count) {
+      count.hidden = total === 0;
+      count.textContent = String(total);
+    }
+    var hint = $('#inventoryHint');
+    if (hint) hint.textContent = total ? '共 ' + total + ' 张可用卡密' : '未过期的卡密会显示在这里';
+    updateCardStates();
+  }
 
-        var effectivePoints = 0;
-        var priceMultiplier = 1.0;
-        var priceTiers = [];
-        var isNewUser = false;
-        var fundBalance = 0;
-        var welfareActive = false;
-        var welfareDiscount = 1.0;
-        var welfareRefreshTimer = null;
+  function expiryInfo(hours) {
+    if (hours == null) return null;
+    var value = Number(hours);
+    if (isNaN(value)) return null;
+    if (value < 0.1) return { text: '⏰ 即将过期', cls: 'critical' };
+    if (value < 2) return { text: '⏰ ' + Math.max(1, Math.round(value * 60)) + ' 分钟', cls: 'critical' };
+    if (value < 24) return { text: '⏰ ' + Math.round(value) + ' 小时', cls: value < 6 ? 'soon' : '' };
+    return { text: '⏰ ' + Math.round(value / 24) + ' 天', cls: '' };
+  }
 
-        var cache = {
-            auth: { data: null, lastFetch: 0, ttl: 60000 },
-            inventory: { data: null, lastFetch: 0, ttl: 60000 },
-            coupons: { data: null, lastFetch: 0, ttl: 60000 },
-            mail: { data: null, lastFetch: 0, ttl: 60000 },
-            gateway: { data: null, lastFetch: 0, ttl: 60000 }
-        };
+  function renderCoupons(data) {
+    var panel = $('#couponPanel');
+    if (!panel) return;
+    var coupons = (data && data.coupons) || [];
+    if (!coupons.length) {
+      panel.innerHTML = '<div class="empty"><span class="big">🎟️</span>暂无可用优惠券</div>';
+      var badge = $('#couponCount');
+      if (badge) badge.hidden = true;
+      return;
+    }
+    panel.innerHTML = '<div class="coupon-grid">' + coupons.map(function (c) {
+      var left = Number(c.expire_at) - Date.now();
+      var days = Math.floor(left / 86400000);
+      var hours = Math.floor(left % 86400000 / 3600000);
+      var expText = left <= 0 ? '已过期' : days > 0 ? days + ' 天后过期' : hours + ' 小时后过期';
+      var cls = left > 0 && days < 1 ? 'soon' : '';
+      var discount = Number(c.discount) || 0;
+      var amount = discount > 0 ? '−' + fmt(discount, 0) : '🎟️';
+      return '<div class="ticket">' +
+        '<div class="ticket-side"><div class="amt">' + esc(amount) + '</div><div class="cur">' + (discount > 0 ? '积分' : '优惠券') + '</div></div>' +
+        '<div class="ticket-main"><div class="ticket-name">' + esc(c.type_label || '优惠券') + '</div>' +
+        '<div class="ticket-desc">' + esc(c.description) + '</div>' +
+        '<div class="ticket-desc">' + (Number(c.threshold) > 0 ? '满 ' + fmt(c.threshold) + ' 积分可用' : '无门槛，直接抵扣') + '</div>' +
+        '<div class="ticket-exp ' + cls + '">' + expText + '</div></div></div>';
+    }).join('') + '</div>';
+    var badge = $('#couponCount');
+    if (badge) { badge.hidden = false; badge.textContent = String(coupons.length); }
+  }
 
-        var statusMap = {
-            'pending': { label: '⏳ 待支付', className: 'pending', icon: 'fa-clock' },
-            'paid': { label: '✅ 已支付', className: 'paid', icon: 'fa-check-circle' },
-            'cancelled': { label: '❌ 已取消', className: 'cancelled', icon: 'fa-times-circle' },
-            'expired': { label: '⏰ 已过期', className: 'expired', icon: 'fa-hourglass-end' },
-            'refunded': { label: '💳 已退款', className: 'refunded', icon: 'fa-undo-alt' },
-            'frozen': { label: '❄️ 已冻结', className: 'frozen', icon: 'fa-snowflake' }
-        };
+  function renderOrders(data) {
+    var panel = $('#orderPanel');
+    if (!panel) return;
+    var orders = (data && data.orders) || [];
+    var hint = $('#orderHint');
+    if (hint) hint.textContent = orders.length ? '共 ' + orders.length + ' 笔' : '';
+    if (!orders.length) {
+      panel.innerHTML = '<div class="empty"><span class="big">📋</span>暂无订单记录</div>';
+      return;
+    }
+    panel.innerHTML = '<div class="order-list">' + orders.map(function (order) {
+      var status = STATUS[order.status] || STATUS.pending;
+      var created = Number(order.created_at) || 0;
+      var left = created + PENDING_TTL - Date.now();
+      var pending = order.status === 'pending';
+      var expired = pending && left <= 0;
+      var side = '<span class="pill ' + status.cls + '">' + status.label + '</span>';
+      var note = '';
+      var timer = '';
 
-        function isCacheValid(cacheKey) {
-            var c = cache[cacheKey];
-            if (!c) return false;
-            return (Date.now() - c.lastFetch) < c.ttl && c.data !== null;
+      if (pending) {
+        if (expired) {
+          note = '<div class="order-note">已超过支付时限，请重新下单</div>';
+        } else {
+          timer = '<div class="order-timer" data-expire="' + (created + PENDING_TTL) + '">⏳ ' + Math.ceil(left / 1000) + ' 秒后过期</div>';
+          side += '<button class="btn-sm" type="button" data-action="pay" data-order="' + esc(order.order_id) + '">💳 继续支付</button>';
         }
+      } else if (order.status === 'paid') {
+        side += order.delivered
+          ? '<span class="pill delivered">已发邮箱</span>'
+          : '<span class="order-note">发放处理中</span>';
+        side += '<a class="btn-sm ghost" href="/refund.html?order_id=' + encodeURIComponent(order.order_id) + '">退款</a>';
+      } else if (order.status === 'refunded') {
+        note = '<div class="order-note">退款金额：' + (order.refund_amount != null ? fmt(order.refund_amount) + ' 积分' : '已原路退回') + '</div>';
+        side += '<a class="btn-sm ghost" href="/refund.html?order_id=' + encodeURIComponent(order.order_id) + '">查看退款</a>';
+      } else if (order.status === 'frozen') {
+        note = '<div class="order-note">订单已冻结，请联系客服处理</div>';
+      } else if (order.status === 'cancelled') {
+        note = '<div class="order-note">订单已取消</div>';
+      } else if (order.status === 'expired') {
+        note = '<div class="order-note">订单已过期</div>';
+      }
 
-        function getDefaultQuantity(type) {
-            return quantities[type] || 1;
+      return '<div class="order">' +
+        '<div class="order-main"><div class="order-name">' + esc(order.product_name) + ' × ' + esc(order.quantity) + '</div>' +
+        '<div class="order-sub">' + new Date(created).toLocaleString('zh-CN') + ' · 金额 <b>' + fmt(order.product_price) + '</b> 积分</div>' +
+        timer + note + '</div>' +
+        '<div class="order-side">' + side + '</div></div>';
+    }).join('') + '</div>';
+    startOrderTicker();
+  }
+
+  function startOrderTicker() {
+    if (state.timers.tick) return;
+    state.timers.tick = setInterval(function () {
+      var nodes = $$('[data-expire]');
+      if (!nodes.length) { stopOrderTicker(); return; }
+      nodes.forEach(function (node) {
+        var left = Number(node.getAttribute('data-expire')) - Date.now();
+        if (left <= 0) {
+          node.textContent = '⏳ 已过期，请重新下单';
+          return;
         }
+        node.textContent = '⏳ ' + Math.ceil(left / 1000) + ' 秒后过期';
+      });
+    }, 1000);
+  }
 
-        function setQuantity(type, val) {
-            val = Math.max(1, Math.min(5, parseInt(val) || 1));
-            quantities[type] = val;
+  function stopOrderTicker() {
+    if (state.timers.tick) clearInterval(state.timers.tick);
+    state.timers.tick = null;
+  }
 
-            document.querySelectorAll('.qty-num[data-type="' + type + '"]').forEach(function(span) {
-                span.textContent = val;
-            });
+  function switchTab(name) {
+    state.tab = name;
+    $$('.tab').forEach(function (tab) {
+      var active = tab.getAttribute('data-tab') === name;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    $$('.panel').forEach(function (panel) {
+      panel.hidden = panel.id !== 'tab-' + name;
+    });
+    if (name === 'inventory') loadInventory(false).then(function (data) { if (data) renderInventory(data); }).catch(function (err) { toastInventoryError(err); });
+    if (name === 'coupons') loadCoupons(false).then(function (data) { if (data) renderCoupons(data); }).catch(function (err) { toastInventoryError(err); });
+    if (name === 'orders') {
+      loadOrders().catch(function (err) { toast('加载订单失败：' + err.message, 'error'); });
+      startOrderRefresh();
+    } else {
+      stopOrderRefresh();
+      stopOrderTicker();
+    }
+  }
 
-            document.querySelectorAll('.qty-dec[data-type="' + type + '"]').forEach(function(dec) {
-                dec.disabled = val <= 1;
-            });
+  function toastInventoryError(err) {
+    var panel = state.tab === 'inventory' ? $('#inventoryPanel') : $('#couponPanel');
+    if (panel) panel.innerHTML = '<div class="empty">加载失败，请点击右上角刷新重试</div>';
+    toast('加载失败：' + err.message, 'error');
+  }
 
-            document.querySelectorAll('.qty-inc[data-type="' + type + '"]').forEach(function(inc) {
-                inc.disabled = val >= 5;
-            });
-        }
+  function buyCard(type) {
+    var product = state.products.filter(function (item) { return item.type === type; })[0];
+    if (!product) { toast('商品不存在', 'error'); return; }
+    var button = $('[data-action="buy"][data-type="' + type + '"]');
+    if (!button || button.disabled || button.getAttribute('data-busy') === '1') return;
+    var quantity = type === 'scratch' ? 1 : (state.quantities[type] || 1);
+    var original = button.innerHTML;
+    button.setAttribute('data-busy', '1');
+    button.disabled = true;
+    button.innerHTML = '<span class="spinner"></span>创建订单';
 
-        function showToast(message, type) {
-            type = type || 'success';
-            var toast = document.createElement('div');
-            toast.className = 'toast' + (type === 'error' ? ' error' : '') + (type === 'warning' ? ' warning' : '') + (type === 'info' ? ' info' : '') + (type === 'daifu' ? ' daifu' : '');
-            toast.textContent = message;
-            document.body.appendChild(toast);
-            setTimeout(function() { toast.remove(); }, 3000);
-        }
+    api('/api/order/create-batch', {
+      method: 'POST',
+      body: JSON.stringify({ product_type: type, quantity: quantity })
+    }).then(function (data) {
+      window.location.href = '/pay/' + data.order_id;
+    }).catch(function (err) {
+      button.removeAttribute('data-busy');
+      button.disabled = false;
+      button.innerHTML = original;
+      updateCardStates();
+      toast('创建订单失败：' + err.message, 'error');
+    });
+  }
 
-        function showAccessCheckToast(message, type) {
-            if (checkToastTimer) {
-                clearTimeout(checkToastTimer);
-                var existing = document.querySelector('.access-check-toast');
-                if (existing) existing.remove();
-            }
-            var toast = document.createElement('div');
-            toast.className = 'access-check-toast ' + type;
-            toast.textContent = message;
-            document.body.appendChild(toast);
-            checkToastTimer = setTimeout(function() {
-                if (toast) toast.remove();
-                checkToastTimer = null;
-            }, 4000);
-        }
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }).catch(function () { return false; });
+    }
+    return Promise.resolve(false);
+  }
 
-        function showErrorBoundary(message) {
-            var el = document.getElementById('errorBoundary');
-            var msgEl = document.getElementById('errorMessage');
-            if (el && msgEl) {
-                msgEl.textContent = '❌ ' + (message || '加载失败，请重试');
-                el.style.display = 'block';
-            }
-        }
+  function openMakeupModal(code) {
+    state.makeupCode = code;
+    state.makeupPreview = null;
+    var modal = $('#makeupModal');
+    var select = $('#makeupDate');
+    var preview = $('#makeupPreview');
+    var confirmBtn = $('#makeupConfirm');
+    if (!modal || !select) return;
+    if (confirmBtn) confirmBtn.disabled = true;
+    if (preview) preview.textContent = '正在读取漏签记录…';
+    select.innerHTML = '<option value="">加载中…</option>';
+    modal.hidden = false;
 
-        function hideErrorBoundary() {
-            var el = document.getElementById('errorBoundary');
-            if (el) el.style.display = 'none';
-        }
+    api('/api/makeup/preview').then(function (data) {
+      state.makeupPreview = data;
+      var dates = data.missedDates || [];
+      if (!dates.length) {
+        select.innerHTML = '<option value="">暂无可补签日期</option>';
+        if (preview) preview.innerHTML = '当前没有漏签记录，补签卡会保留至过期。<br>本月已用 <b>' + (data.usedCount || 0) + '/' + (data.maxUses || 5) + '</b> 次';
+        return;
+      }
+      var weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+      select.innerHTML = dates.concat().reverse().map(function (item) {
+        var selected = item.date === data.recommendedDate ? ' selected' : '';
+        return '<option value="' + esc(item.date) + '"' + selected + '>' + esc(item.date) + ' ' + (weekdays[item.weekday - 1] || '') +
+          '（补后连续 ' + (item.consecutiveAfter || 0) + ' 天 / 累计 ' + (item.totalAfter || 0) + ' 天）</option>';
+      }).join('');
+      if (preview) {
+        preview.innerHTML = '本月已用 <b>' + (data.usedCount || 0) + '/' + (data.maxUses || 5) + '</b> 次 · 本月还可购买 <b>' +
+          (data.remainingPurchases || 0) + '</b> 次 · 未过期未使用 <b>' + (data.activePurchaseCount || 0) + '</b> 张<br>' +
+          '当前连续签到 ' + (data.consecutiveDays || 0) + ' 天，累计签到 ' + (data.totalDays || 0) + ' 天';
+      }
+      if (confirmBtn) confirmBtn.disabled = false;
+    }).catch(function (err) {
+      select.innerHTML = '<option value="">加载失败</option>';
+      if (preview) preview.textContent = err.message;
+    });
+  }
 
-        function getMultiplierForPoints(points) {
-            if (points >= 500000) return 1.90;
-            if (points >= 300000) return 1.70;
-            if (points >= 200000) return 1.48;
-            if (points >= 100000) return 1.35;
-            if (points >= 50000) return 1.20;
-            return 1.00;
-        }
+  function closeMakeupModal() {
+    var modal = $('#makeupModal');
+    if (modal) modal.hidden = true;
+    state.makeupCode = '';
+    state.makeupPreview = null;
+    var body = $('#makeupBody');
+    var foot = $('#makeupFoot');
+    if (body) body.hidden = false;
+    if (foot) foot.hidden = false;
+  }
 
-        function getTierForPoints(points) {
-            if (points >= 500000) return { threshold: 500000, multiplier: 1.90, label: '500,000+ (90%溢价)' };
-            if (points >= 300000) return { threshold: 300000, multiplier: 1.70, label: '300,000+ (70%溢价)' };
-            if (points >= 200000) return { threshold: 200000, multiplier: 1.48, label: '200,000+ (48%溢价)' };
-            if (points >= 100000) return { threshold: 100000, multiplier: 1.35, label: '100,000+ (35%溢价)' };
-            if (points >= 50000) return { threshold: 50000, multiplier: 1.20, label: '50,000+ (20%溢价)' };
-            return { threshold: 0, multiplier: 1.00, label: '无溢价' };
-        }
-
-        function getFinalPrice(basePrice, multiplier) {
-            if (welfareActive) {
-                return Math.round(basePrice * welfareDiscount * 100) / 100;
-            }
-            return Math.round(basePrice * multiplier * 100) / 100;
-        }
-
-        function updatePriceMultiplierDisplay() {
-            var tier = getTierForPoints(effectivePoints);
-            priceMultiplier = tier.multiplier;
-
-            document.getElementById('effectivePointsDisplay').textContent = Math.round(effectivePoints).toLocaleString();
-            document.getElementById('multiplierDisplay').textContent = priceMultiplier.toFixed(2) + 'x';
-
-            var tierInfo = document.getElementById('tierInfoDisplay');
-            if (priceMultiplier > 1.0) {
-                tierInfo.textContent = '📈 ' + tier.label + ' | 有效积分: ' + Math.round(effectivePoints).toLocaleString();
-                tierInfo.style.color = '#e67e22';
-            } else {
-                tierInfo.textContent = '✅ 无溢价 | 积分达到 50,000 后开始溢价';
-                tierInfo.style.color = '#888';
-            }
-        }
-
-        function updateCachedPriceInfo(data) {
-            if (data) {
-                if (data.effectivePoints !== undefined) {
-                    effectivePoints = data.effectivePoints;
-                }
-                if (data.priceMultiplier !== undefined) {
-                    priceMultiplier = data.priceMultiplier;
-                }
-                if (data.totalPointsWithFund !== undefined) {
-                    userPoints = data.totalPointsWithFund;
-                }
-                if (data.fundBalance !== undefined) {
-                    fundBalance = data.fundBalance;
-                }
-                if (data.isNewUser !== undefined) {
-                    isNewUser = data.isNewUser;
-                }
-                if (data.welfareActive !== undefined) {
-                    welfareActive = !!data.welfareActive;
-                }
-                if (data.welfareDiscount !== undefined) {
-                    welfareDiscount = data.welfareDiscount;
-                }
-                if (data.welfareEndAt !== undefined) {
-                    scheduleWelfareRefresh(data.welfareEndAt);
-                }
-                updatePriceMultiplierDisplay();
-                if (productData && productData.length > 0) {
-                    renderProducts(productData);
-                }
-            }
-        }
-
-        function scheduleWelfareRefresh(endAt) {
-            if (welfareRefreshTimer) { clearTimeout(welfareRefreshTimer); }
-            welfareRefreshTimer = null;
-            var delay = endAt - Date.now();
-            if (isNaN(delay)) { return; }
-            delay = Math.max(1000, Math.min(delay + 500, 2147483000));
-            welfareRefreshTimer = setTimeout(function() {
-                loadUserInfo(true).then(function() {
-                    if (productData && productData.length > 0) { renderProducts(productData); }
-                });
-            }, delay);
-        }
-
-        async function getCachedAuth(forceRefresh) {
-            if (!forceRefresh && isCacheValid('auth')) {
-                return cache.auth.data;
-            }
-            try {
-                var data = await apiRequest('/api/check-auth');
-                cache.auth.data = data;
-                cache.auth.lastFetch = Date.now();
-                if (data) {
-                    updateCachedPriceInfo(data);
-                }
-                return data;
-            } catch (error) {
-                console.error('Get auth failed:', error);
-                return null;
-            }
-        }
-
-        async function getCachedInventory(forceRefresh) {
-            if (!forceRefresh && isCacheValid('inventory')) {
-                return cache.inventory.data;
-            }
-            try {
-                var data = await apiRequest('/api/get-inventory');
-                cache.inventory.data = data;
-                cache.inventory.lastFetch = Date.now();
-                if (data) {
-                    if (data.effectivePoints !== undefined) {
-                        effectivePoints = data.effectivePoints;
-                    }
-                    if (data.priceMultiplier !== undefined) {
-                        priceMultiplier = data.priceMultiplier;
-                    }
-                    updatePriceMultiplierDisplay();
-                }
-                return data;
-            } catch (error) {
-                console.error('Get inventory failed:', error);
-                return null;
-            }
-        }
-
-        async function getCachedCoupons(forceRefresh) {
-            if (!forceRefresh && isCacheValid('coupons')) {
-                return cache.coupons.data;
-            }
-            try {
-                var data = await apiRequest('/api/coupons/list');
-                cache.coupons.data = data;
-                cache.coupons.lastFetch = Date.now();
-                return data;
-            } catch (error) {
-                console.error('Get coupons failed:', error);
-                return null;
-            }
-        }
-
-        async function getCachedMail(forceRefresh) {
-            if (!forceRefresh && isCacheValid('mail')) {
-                return cache.mail.data;
-            }
-            try {
-                var data = await apiRequest('/api/mail/list');
-                cache.mail.data = data;
-                cache.mail.lastFetch = Date.now();
-                return data;
-            } catch (error) {
-                console.error('Get mail failed:', error);
-                return null;
-            }
-        }
-
-        async function getCachedGateway(key, forceRefresh) {
-            if (!forceRefresh && isCacheValid('gateway')) {
-                return cache.gateway.data;
-            }
-            try {
-                var data = await apiRequest('/api/gateway/check-access?key=' + encodeURIComponent(key));
-                cache.gateway.data = data;
-                cache.gateway.lastFetch = Date.now();
-                return data;
-            } catch (error) {
-                console.error('Get gateway failed:', error);
-                return null;
-            }
-        }
-
-        async function updateMailBadge(forceRefresh) {
-            try {
-                var data = await getCachedMail(forceRefresh);
-                if (!data) return;
-                mailCount = data.total || 0;
-                var badge = document.getElementById('mailBadge');
-                if (badge) {
-                    if (mailCount > 0) {
-                        badge.style.display = 'inline';
-                        badge.textContent = mailCount > 99 ? '99+' : mailCount;
-                    } else {
-                        badge.style.display = 'none';
-                    }
-                }
-                var notice = document.getElementById('mailNotice');
-                if (notice) {
-                    if (mailCount > 0) {
-                        notice.style.display = 'flex';
-                    } else {
-                        notice.style.display = 'none';
-                    }
-                }
-            } catch (e) {
-                console.error('Update mail badge failed:', e);
-            }
-        }
-
-        async function loadProducts() {
-            try {
-                hideErrorBoundary();
-                var response = await fetchWithCSRF('/public/mall.json', {
-                    method: 'GET',
-                    headers: { 'Accept': 'application/json' }
-                });
-
-                if (!response.ok) {
-                    throw new Error('HTTP ' + response.status + ': ' + response.statusText);
-                }
-
-                var data = await response.json();
-                if (!data || !data.products || !Array.isArray(data.products)) {
-                    throw new Error('Invalid product data format');
-                }
-
-                productData = data.products || [];
-                renderProducts(productData);
-            } catch (error) {
-                console.error('Load products failed:', error);
-                document.getElementById('cardList').innerHTML = '<div class="loading-products">❌ 加载商品失败: ' + error.message + '</div>';
-                showErrorBoundary('加载商品失败: ' + error.message);
-            }
-        }
-
-        function renderProducts(products) {
-            var container = document.getElementById('cardList');
-            if (!products || products.length === 0) {
-                container.innerHTML = '<div class="loading-products">📭 暂无商品</div>';
-                return;
-            }
-
-            var html = '';
-            products.forEach(function(product) {
-                var basePrice = product.price;
-                var finalPrice = getFinalPrice(basePrice, priceMultiplier);
-                var multiplier = priceMultiplier;
-                var effectivePts = effectivePoints;
-
-                var multiplierDisplay = '';
-                if (welfareActive) {
-                    multiplierDisplay = '<div class="card-price-multiplier" style="border-left-color:#f59e0b;background:#fff7e6;color:#b45309;"><i class="fas fa-gift"></i> 福利时间 · 原价' + Math.round(welfareDiscount * 100) / 10 + '折</div>';
-                } else if (multiplier > 1.0) {
-                    var percentIncrease = ((multiplier - 1) * 100).toFixed(0);
-                    multiplierDisplay = '<div class="card-price-multiplier"><i class="fas fa-arrow-up"></i> 溢价 +' + percentIncrease + '% (有效积分 ' + Math.round(effectivePts).toLocaleString() + ')</div>';
-                } else {
-                    multiplierDisplay = '<div class="card-price-multiplier" style="border-left-color:#27ae60;background:#e6f7e6;color:#27ae60;"><i class="fas fa-check-circle"></i> 无溢价</div>';
-                }
-
-                var warningHtml = product.warning ? '<div class="card-warning">' + product.warning + '</div>' : '';
-                var recycleHtml = product.recycleInfo ? '<div class="card-recycle">' + product.recycleInfo + '</div>' : '';
-                var badgeHtml = '';
-                if (product.type === 'makeup') {
-                    badgeHtml = '<span class="card-badge">永久限购3次</span>';
-                } else if (product.type === 'gamblers') {
-                    badgeHtml = '<span class="card-badge">单日限购3次</span>';
-                } else if (product.type === 'box') {
-                    badgeHtml = '<span class="card-badge">单日限购5次</span>';
-                } else if (product.type === 'premium_boost') {
-                    badgeHtml = '<span class="card-badge">高级加成</span>';
-                } else if (product.type === 'scratch') {
-                    badgeHtml = '<span class="card-badge">单日限购1次</span>';
-                } else if (product.price > 10) {
-                    badgeHtml = '<span class="card-badge">稀有</span>';
-                } else if (product.price <= 3) {
-                    badgeHtml = '<span class="card-badge">热门</span>';
-                } else {
-                    badgeHtml = '<span class="card-badge">推荐</span>';
-                }
-
-                var priceDisplay = finalPrice;
-                var originalDisplay = basePrice;
-                var hasPriceChange = finalPrice !== basePrice;
-
-                html += `
-                    <div class="mall-card" id="card${product.type.charAt(0).toUpperCase() + product.type.slice(1)}">
-                        <div class="card-header">
-                            <span class="card-name">${product.name}</span>
-                            ${badgeHtml}
-                        </div>
-                        <div class="card-desc">${product.description}</div>
-                        ${multiplierDisplay}
-                        ${warningHtml}
-                        ${recycleHtml}
-                        <div class="card-price-row">
-                            <div>
-                                <span class="card-price">
-                                    <span class="currency">⭐</span> ${priceDisplay.toFixed(2)}
-                                    ${hasPriceChange ? `<span class="original">原价 ${originalDisplay.toFixed(2)}</span>` : ''}
-                                    ${(!welfareActive && multiplier > 1.0) ? `<span class="multiplier-label">×${multiplier.toFixed(2)}</span>` : ''}
-                                </span>
-                            </div>
-                            <div class="card-actions">
-                                <div class="action-row">
-                                    ${product.type === 'scratch' ? '<div class="quantity-control"><span class="qty-num" data-type="scratch">1</span><span class="qty-limit-tip">限购1张</span></div>' : `<div class="quantity-control">
-                                        <button class="qty-dec" data-type="${product.type}">−</button>
-                                        <span class="qty-num" data-type="${product.type}">1</span>
-                                        <button class="qty-inc" data-type="${product.type}">+</button>
-                                    </div>`}
-                                    <button class="buy-btn" data-type="${product.type}">购买</button>
-                                    <button class="daifu-btn" data-type="${product.type}">🤝 代付</button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                `;
-            });
-
-            container.innerHTML = html;
-
-            document.querySelectorAll('.qty-num').forEach(function(span) {
-                var type = span.getAttribute('data-type');
-                if (!quantities[type]) {
-                    quantities[type] = 1;
-                }
-                span.textContent = quantities[type];
-            });
-
-            document.querySelectorAll('.qty-dec').forEach(function(dec) {
-                var type = dec.getAttribute('data-type');
-                dec.disabled = quantities[type] <= 1;
-            });
-
-            document.querySelectorAll('.qty-inc').forEach(function(inc) {
-                var type = inc.getAttribute('data-type');
-                inc.disabled = quantities[type] >= 5;
-            });
-
-            container.querySelectorAll('.qty-dec').forEach(function(btn) {
-                btn.addEventListener('click', function(e) {
-                    e.stopPropagation();
-                    var type = this.getAttribute('data-type');
-                    var current = quantities[type] || 1;
-                    if (current > 1) {
-                        setQuantity(type, current - 1);
-                    }
-                });
-            });
-
-            container.querySelectorAll('.qty-inc').forEach(function(btn) {
-                btn.addEventListener('click', function(e) {
-                    e.stopPropagation();
-                    var type = this.getAttribute('data-type');
-                    var current = quantities[type] || 1;
-                    if (current < 5) {
-                        setQuantity(type, current + 1);
-                    }
-                });
-            });
-
-            container.querySelectorAll('.buy-btn').forEach(function(btn) {
-                btn.addEventListener('click', function(e) {
-                    e.stopPropagation();
-                    var type = this.getAttribute('data-type');
-                    buyCard(type, false);
-                });
-            });
-
-            container.querySelectorAll('.daifu-btn').forEach(function(btn) {
-                btn.addEventListener('click', function(e) {
-                    e.stopPropagation();
-                    var type = this.getAttribute('data-type');
-                    buyCard(type, true);
-                });
-            });
-
-            updateCardStates();
-        }
-
-        async function verifyAccess(forceRefresh) {
-            var urlParams = new URLSearchParams(window.location.search);
-            var key = urlParams.get('key');
-            if (!key) {
-                document.getElementById('accessDenied').style.display = 'block';
-                document.getElementById('mallContent').style.display = 'none';
-                return false;
-            }
-            try {
-                var data = await getCachedGateway(key, forceRefresh);
-                if (!data || !data.hasAccess) {
-                    document.getElementById('accessDenied').style.display = 'block';
-                    document.getElementById('mallContent').style.display = 'none';
-                    return false;
-                }
-                cardKey = key;
-                return true;
-            } catch (error) {
-                document.getElementById('accessDenied').style.display = 'block';
-                document.getElementById('mallContent').style.display = 'none';
-                return false;
-            }
-        }
-
-        async function checkMallRestriction() {
-            try {
-                var data = await getCachedAuth(false);
-                if (data && data.mallRestricted) {
-                    showAccessCheckToast('🚫 您的账号已被限制使用商城功能，请联系管理员', 'error');
-                    setTimeout(function() {
-                        window.location.href = '/';
-                    }, 3000);
-                    return false;
-                }
-                return true;
-            } catch (error) {
-                console.error('Check mall restriction failed:', error);
-                return true;
-            }
-        }
-
-        async function checkAccessStillValid() {
-            var key = new URLSearchParams(window.location.search).get('key');
-            if (!key) {
-                handleAccessExpired('卡密参数丢失');
-                return false;
-            }
-
-            try {
-                var data = await getCachedGateway(key, false);
-                if (!data || !data.hasAccess) {
-                    handleAccessExpired(data ? data.error : '卡密已失效');
-                    return false;
-                }
-
-                var expireAt = data.expireAt || 0;
-                if (expireAt > 0) {
-                    var now = Date.now();
-                    var timeLeft = expireAt - now;
-                    if (timeLeft < 300000 && timeLeft > 0) {
-                        var minutes = Math.ceil(timeLeft / 60000);
-                        var seconds = Math.ceil(timeLeft / 1000);
-                        if (timeLeft < 60000) {
-                            showAccessCheckToast('⏰ 通行卡密将在 ' + seconds + ' 秒后过期', 'warning');
-                        } else {
-                            showAccessCheckToast('⏰ 通行卡密即将过期，剩余 ' + minutes + ' 分钟', 'warning');
-                        }
-                    } else if (timeLeft <= 0) {
-                        handleAccessExpired('卡密已过期');
-                        return false;
-                    } else {
-                        var existing = document.querySelector('.access-check-toast');
-                        if (existing) existing.remove();
-                    }
-                }
-                return true;
-            } catch (error) {
-                console.error('Access check failed:', error);
-                if (error.message && error.message.includes('卡密无效')) {
-                    handleAccessExpired(error.message);
-                    return false;
-                }
-                return true;
-            }
-        }
-
-        function handleAccessExpired(reason) {
-            if (accessCheckInterval) {
-                clearInterval(accessCheckInterval);
-                accessCheckInterval = null;
-            }
-
-            showAccessCheckToast('🔒 通行卡密已失效: ' + (reason || '请重新购买'), 'error');
-
-            setTimeout(function() {
-                window.location.href = '/gateway.html';
-            }, 2500);
-        }
-
-        function startAccessCheck() {
-            if (accessCheckInterval) {
-                clearInterval(accessCheckInterval);
-                accessCheckInterval = null;
-            }
-
-            setTimeout(function() {
-                checkAccessStillValid();
-            }, 1000);
-
-            accessCheckInterval = setInterval(function() {
-                if (!isCacheValid('gateway')) {
-                    checkAccessStillValid();
-                }
-            }, 60000);
-        }
-
-        function stopAccessCheck() {
-            if (accessCheckInterval) {
-                clearInterval(accessCheckInterval);
-                accessCheckInterval = null;
-            }
-            if (checkToastTimer) {
-                clearTimeout(checkToastTimer);
-                checkToastTimer = null;
-                var existing = document.querySelector('.access-check-toast');
-                if (existing) existing.remove();
-            }
-        }
-
-        document.addEventListener('visibilitychange', function() {
-            if (!document.hidden) {
-                checkAccessStillValid();
-            }
+  function confirmMakeup() {
+    var select = $('#makeupDate');
+    var button = $('#makeupConfirm');
+    if (!state.makeupCode || !select) return;
+    var date = select.value;
+    if (!date) { toast('请先选择要补签的日期', 'warning'); return; }
+    if (!window.confirm('确认使用补签卡补签 ' + date + ' 吗？一张卡只能补一天，使用后无法撤销。')) return;
+    if (button) {
+      button.disabled = true;
+      button.innerHTML = '<span class="spinner"></span>补签中';
+    }
+    api('/api/use-makeup-code', {
+      method: 'POST',
+      body: JSON.stringify({ makeupCode: state.makeupCode, date: date })
+    }).then(function (data) {
+      var rewards = data.rewards || [];
+      closeMakeupModal();
+      toast('✅ ' + (data.message || '补签成功'), 'success');
+      if (rewards.length) {
+        rewards.forEach(function (reward, index) {
+          setTimeout(function () { toast('🎁 ' + reward.message, 'warning', 5200); }, 250 + index * 300);
         });
+      }
+      loadInventory(true).then(function (inv) { if (inv) renderInventory(inv); }).catch(function () {});
+      loadAuth(true).catch(function () {});
+    }).catch(function (err) {
+      toast('补签失败：' + err.message, 'error');
+    }).then(function () {
+      if (button) {
+        button.disabled = false;
+        button.textContent = '确认补签';
+      }
+    });
+  }
 
-        window.addEventListener('beforeunload', function() {
-            stopAccessCheck();
-            if (orderRefreshInterval) {
-                clearInterval(orderRefreshInterval);
-                orderRefreshInterval = null;
-            }
+  function useCode(kind, code) {
+    var map = {
+      'use-point': { url: '/api/use-point-code', payload: { pointCode: code } },
+      'use-boost': { url: '/api/use-premium-boost-code', payload: { premiumBoostCode: code } },
+      'use-gamblers': { url: '/api/use-gamblers-code', payload: { gamblersCode: code } },
+      'use-box': { url: '/api/use-box-code', payload: { boxCode: code } }
+    };
+    var cfg = map[kind];
+    if (!cfg) return;
+    api(cfg.url, { method: 'POST', body: JSON.stringify(cfg.payload) }).then(function (data) {
+      var message = data.message || '使用成功';
+      if (data.pointsEarned != null) {
+        message = '✅ 使用成功，获得 ' + fmt(data.pointsEarned) + ' 积分';
+        if (data.isPremium) message += '（高级卡）';
+        if (data.isSpecial) message += '（特殊卡）';
+      } else {
+        message = '✅ ' + message;
+      }
+      toast(message, 'success');
+      loadInventory(true).then(function (inv) { if (inv) renderInventory(inv); }).catch(function () {});
+      loadAuth(true).catch(function () {});
+    }).catch(function (err) {
+      toast('使用失败：' + err.message, 'error');
+    });
+  }
+
+  function recycleCode(code, type) {
+    var names = {
+      point: '普通积分卡',
+      premium_point: '高级积分卡',
+      special_point: '特殊积分卡',
+      premium_boost: '高级加成卡'
+    };
+    if (!window.confirm('确认回收这张' + (names[type] || '卡密') + '吗？将按原价 10% 返还积分。')) return;
+    api('/api/recycle-code', { method: 'POST', body: JSON.stringify({ code: code, type: type }) }).then(function (data) {
+      toast('♻️ 回收成功，返还 ' + fmt(data.recyclePrice) + ' 积分', 'success');
+      loadInventory(true).then(function (inv) { if (inv) renderInventory(inv); }).catch(function () {});
+      loadAuth(true).catch(function () {});
+    }).catch(function (err) {
+      toast('回收失败：' + err.message, 'error');
+    });
+  }
+
+  function nowPay(orderId) {
+    var button = $('[data-action="pay"][data-order="' + orderId + '"]');
+    if (button) { button.disabled = true; button.textContent = '⏳ 处理中'; }
+    api('/api/order/' + encodeURIComponent(orderId)).then(function (data) {
+      var order = data.order || {};
+      if (order.status !== 'pending') {
+        toast('订单状态已变更，无法继续支付', 'warning');
+        loadOrders();
+        return;
+      }
+      var created = Number(order.created_at) || 0;
+      if (Date.now() - created > PENDING_TTL) {
+        toast('订单已过期，请重新下单', 'warning');
+        return api('/api/order/' + encodeURIComponent(orderId) + '/cancel', { method: 'POST' })
+          .catch(function () {})
+          .then(function () { loadOrders(); });
+      }
+      window.location.href = '/pay/' + encodeURIComponent(orderId);
+    }).catch(function (err) {
+      toast('无法继续支付：' + err.message, 'error');
+      loadOrders();
+    }).then(function () {
+      if (button) { button.disabled = false; button.textContent = '💳 继续支付'; }
+    });
+  }
+
+  function loadOrders() {
+    return api('/api/order/history?page=1&per_page=50').then(function (data) {
+      renderOrders(data);
+      return data;
+    });
+  }
+
+  function startOrderRefresh() {
+    if (state.timers.orders) clearInterval(state.timers.orders);
+    state.timers.orders = setInterval(function () {
+      if (document.hidden || state.tab !== 'orders') return;
+      loadOrders().catch(function () {});
+    }, 30000);
+  }
+
+  function stopOrderRefresh() {
+    if (state.timers.orders) clearInterval(state.timers.orders);
+    state.timers.orders = null;
+  }
+
+  function startAccessWatch() {
+    if (state.timers.access) clearInterval(state.timers.access);
+    setTimeout(checkAccess, 1200);
+    state.timers.access = setInterval(function () {
+      if (document.hidden) return;
+      checkAccess();
+    }, 60000);
+  }
+
+  function stopAccessWatch() {
+    if (state.timers.access) clearInterval(state.timers.access);
+    state.timers.access = null;
+  }
+
+  function checkAccess() {
+    return loadGateway(true).then(function (data) {
+      if (!data || !data.hasAccess) {
+        accessLost((data && data.error) || '通行卡密已失效');
+        return false;
+      }
+      var expireAt = Number(data.expireAt) || 0;
+      state.expireAt = expireAt;
+      var sub = $('#brandSub');
+      if (expireAt > 0 && sub) {
+        var left = expireAt - Date.now();
+        if (left <= 0) {
+          accessLost('通行卡密已过期');
+          return false;
+        }
+        var hours = Math.floor(left / 3600000);
+        sub.textContent = hours >= 1 ? '通行卡密有效，剩余 ' + hours + ' 小时' : '通行卡密即将到期';
+        if (left < 300000) {
+          toast('⏰ 通行卡密将在 ' + Math.ceil(left / 60000) + ' 分钟后过期，请及时续费', 'warning');
+        }
+      }
+      return true;
+    }).catch(function (err) {
+      if (err && err.message && err.message.indexOf('卡密') !== -1) {
+        accessLost(err.message);
+        return false;
+      }
+      return true;
+    });
+  }
+
+  function accessLost(reason) {
+    stopAccessWatch();
+    toast('🔒 ' + (reason || '通行卡密已失效'), 'error', 4000);
+    setTimeout(function () { window.location.href = '/gateway.html'; }, 2200);
+  }
+
+  function updateMailBadge(force) {
+    return loadMail(force).then(function (data) {
+      updateMail(data);
+    }).catch(function () {});
+  }
+
+  function refreshAll() {
+    var btn = $('#refreshBtn');
+    if (btn) { btn.classList.add('spinning'); btn.disabled = true; }
+    hideError();
+    Promise.allSettled([
+      loadAuth(true),
+      loadInventory(true),
+      loadCoupons(true),
+      loadMail(true),
+      loadProducts(),
+      checkAccess()
+    ]).then(function (results) {
+      results.forEach(function (result) {
+        if (result.status === 'rejected') console.warn('刷新失败：', result.reason);
+      });
+      if (state.inventory) renderInventory(state.inventory);
+      if (state.coupons) renderCoupons(state.coupons);
+      if (state.tab === 'orders') loadOrders().catch(function () {});
+      toast('已刷新', 'success', 1600);
+    }).finally(function () {
+      if (btn) { btn.classList.remove('spinning'); btn.disabled = false; }
+    });
+  }
+
+  function loadProducts() {
+    return fetch('/public/mall.json', { credentials: 'include', headers: { Accept: 'application/json' } })
+      .then(function (res) {
+        if (!res.ok) throw new Error('商品数据获取失败（HTTP ' + res.status + '）');
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data || !Array.isArray(data.products)) throw new Error('商品数据格式不正确');
+        state.products = data.products;
+        renderProducts(state.products);
+      })
+      .catch(function (err) {
+        var grid = $('#productGrid');
+        if (grid) grid.innerHTML = '<div class="empty"><span class="big">⚠️</span>商品加载失败：' + esc(err.message) + '</div>';
+        throw err;
+      });
+  }
+
+  function bindEvents() {
+    document.addEventListener('click', function (event) {
+      var target = event.target.closest('[data-action],[data-tab],[data-close]');
+      if (!target) return;
+      var action = target.getAttribute('data-action');
+      var tab = target.getAttribute('data-tab');
+      var close = target.getAttribute('data-close');
+      if (tab) { switchTab(tab); return; }
+      if (close) {
+        var modal = document.getElementById(close);
+        if (modal) modal.hidden = true;
+        if (close === 'makeupModal') closeMakeupModal();
+        return;
+      }
+      switch (action) {
+        case 'buy': buyCard(target.getAttribute('data-type')); break;
+        case 'qty-dec': setQuantity(target.getAttribute('data-type'), (state.quantities[target.getAttribute('data-type')] || 1) - 1); break;
+        case 'qty-inc': setQuantity(target.getAttribute('data-type'), (state.quantities[target.getAttribute('data-type')] || 1) + 1); break;
+        case 'use-point': useCode('use-point', target.getAttribute('data-code')); break;
+        case 'use-boost': useCode('use-boost', target.getAttribute('data-code')); break;
+        case 'use-gamblers': useCode('use-gamblers', target.getAttribute('data-code')); break;
+        case 'use-box': useCode('use-box', target.getAttribute('data-code')); break;
+        case 'use-makeup': openMakeupModal(target.getAttribute('data-code')); break;
+        case 'recycle': recycleCode(target.getAttribute('data-code'), target.getAttribute('data-recycle')); break;
+        case 'pay': nowPay(target.getAttribute('data-order')); break;
+      }
+    });
+
+    $$('.modal').forEach(function (modal) {
+      modal.addEventListener('click', function (event) {
+        if (event.target === modal) {
+          modal.hidden = true;
+          if (modal.id === 'makeupModal') closeMakeupModal();
+        }
+      });
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape') return;
+      ['makeupModal'].forEach(function (id) {
+        var modal = document.getElementById(id);
+        if (modal && !modal.hidden) {
+          modal.hidden = true;
+          if (id === 'makeupModal') closeMakeupModal();
+        }
+      });
+    });
+
+    var refresh = $('#refreshBtn');
+    if (refresh) refresh.addEventListener('click', refreshAll);
+
+    var retry = $('#retryBtn');
+    if (retry) retry.addEventListener('click', function () {
+      hideError();
+      state.initialized = false;
+      init();
+    });
+
+    var makeupConfirm = $('#makeupConfirm');
+    if (makeupConfirm) makeupConfirm.addEventListener('click', confirmMakeup);
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      checkAccess();
+      if (!cacheValid('mail')) updateMailBadge(false);
+    });
+
+    window.addEventListener('beforeunload', function () {
+      stopAccessWatch();
+      stopOrderRefresh();
+      stopOrderTicker();
+      if (state.timers.mail) clearInterval(state.timers.mail);
+      if (state.timers.csrf) clearInterval(state.timers.csrf);
+      if (state.timers.welfare) clearTimeout(state.timers.welfare);
+      if (state.timers.welfareTick) clearInterval(state.timers.welfareTick);
+    });
+  }
+
+  function startBackground() {
+    state.timers.mail = setInterval(function () {
+      if (document.hidden || cacheValid('mail')) return;
+      updateMailBadge(false);
+    }, 60000);
+    state.timers.csrf = setInterval(function () {
+      if (document.hidden) return;
+      fetchCSRF().catch(function () {});
+    }, 240000);
+    if (state.timers.welfareTick) clearInterval(state.timers.welfareTick);
+    state.timers.welfareTick = setInterval(tickWelfare, 1000);
+  }
+
+  function init() {
+    if (state.initialized) return;
+    state.initialized = true;
+
+    var params = new URLSearchParams(window.location.search);
+    state.key = params.get('key');
+    bindEvents();
+
+    fetchCSRF().catch(function (err) { console.warn('CSRF 预取失败：', err); });
+
+    if (!state.key) {
+      denyAccess('地址中缺少通行卡密参数（key），请从主控台重新进入。');
+      return;
+    }
+
+    loadGateway(false).catch(function (err) {
+      denyAccess((err && err.message) || '通行卡密校验失败，请重新进入。');
+      return null;
+    }).then(function (data) {
+      if (data === null) return;
+      if (!data || !data.hasAccess) {
+        denyAccess((data && data.error) || '通行卡密无效或已过期。');
+        return;
+      }
+      state.expireAt = Number(data.expireAt) || 0;
+      return loadAuth(false).then(function (auth) {
+        if (!auth || !auth.authenticated) {
+          window.location.href = '/login.html';
+          return null;
+        }
+        if (auth.mallRestricted) {
+          denyAccess('当前账号已被限制使用商城功能，请联系管理员。');
+          return null;
+        }
+        show($('#mallRoot'));
+        hide($('#accessDenied'));
+        hideError();
+        return Promise.allSettled([
+          loadProducts(),
+          loadUserInfo(),
+          loadInventory(false).then(function (inv) { if (inv) renderInventory(inv); }),
+          loadCoupons(false).then(function (data) { if (data) renderCoupons(data); }),
+          loadOrders().catch(function () {}),
+          updateMailBadge(false)
+        ]).then(function (results) {
+          startAccessWatch();
+          startBackground();
+          var productFailed = results.some(function (r) {
+            return r.status === 'rejected' && r.reason && String(r.reason.message || '').indexOf('商品') !== -1;
+          });
+          if (productFailed) showError('商品数据加载失败，可点击右上角刷新或稍后重试。');
         });
-
-        async function loadUserInfo(forceRefresh) {
-            try {
-                var data = await getCachedAuth(forceRefresh);
-                if (!data || !data.authenticated) {
-                    window.location.href = '/login.html';
-                    return false;
-                }
-                currentUser = data.username;
-                userPoints = data.totalPointsWithFund || data.totalPoints || 0;
-                fundBalance = data.fundBalance || 0;
-                isNewUser = data.isNewUser || false;
-                if (data.welfareActive !== undefined) {
-                    welfareActive = !!data.welfareActive;
-                }
-                if (data.welfareDiscount !== undefined) {
-                    welfareDiscount = data.welfareDiscount;
-                }
-                if (data.effectivePoints !== undefined) {
-                    effectivePoints = data.effectivePoints;
-                }
-                if (data.priceMultiplier !== undefined) {
-                    priceMultiplier = data.priceMultiplier;
-                }
-                document.getElementById('userInfo').textContent = '👤 ' + currentUser;
-                document.getElementById('pointsDisplay').textContent = '⭐ ' + userPoints.toFixed(2) + ' 积分（含理财）';
-                updatePriceMultiplierDisplay();
-                await updateCardStates(forceRefresh);
-                await updateMailBadge(forceRefresh);
-                return true;
-            } catch (error) {
-                console.error('Load user info failed:', error);
-                return false;
-            }
-        }
-
-        async function updateCardStates(forceRefresh) {
-            try {
-                var data = await getCachedInventory(forceRefresh);
-                if (!data) return;
-                var makeupUsedCount = data.makeupUsedCount || 0;
-                var gamblersPurchaseCount = data.gamblersPurchaseCount || 0;
-                var boxPurchaseCount = data.boxPurchaseCount || 0;
-                var scratchPurchaseCount = data.scratchPurchaseCount || 0;
-
-                var makeupBtn = document.querySelector('.buy-btn[data-type="makeup"]');
-                if (makeupBtn) {
-                    if (makeupUsedCount >= 3) {
-                        makeupBtn.disabled = true;
-                        makeupBtn.textContent = '✅ 已用尽';
-                        makeupBtn.className = 'buy-btn purchased';
-                    } else {
-                        makeupBtn.disabled = false;
-                        makeupBtn.textContent = '购买 (' + (3 - makeupUsedCount) + '次)';
-                        makeupBtn.className = 'buy-btn';
-                    }
-                }
-
-                var gamblersBtn = document.querySelector('.buy-btn[data-type="gamblers"]');
-                if (gamblersBtn) {
-                    if (gamblersPurchaseCount >= 3) {
-                        gamblersBtn.disabled = true;
-                        gamblersBtn.textContent = '📅 今日已满';
-                        gamblersBtn.className = 'buy-btn purchased';
-                    } else {
-                        gamblersBtn.disabled = false;
-                        gamblersBtn.textContent = '购买 (' + (3 - gamblersPurchaseCount) + '次)';
-                        gamblersBtn.className = 'buy-btn';
-                    }
-                }
-
-                var boxBtn = document.querySelector('.buy-btn[data-type="box"]');
-                if (boxBtn) {
-                    if (boxPurchaseCount >= 5) {
-                        boxBtn.disabled = true;
-                        boxBtn.textContent = '📅 今日已满';
-                        boxBtn.className = 'buy-btn purchased';
-                    } else {
-                        boxBtn.disabled = false;
-                        boxBtn.textContent = '购买 (' + (5 - boxPurchaseCount) + '次)';
-                        boxBtn.className = 'buy-btn';
-                    }
-                }
-
-                var scratchBtn = document.querySelector('.buy-btn[data-type="scratch"]');
-                if (scratchBtn) {
-                    if (scratchPurchaseCount >= 1) {
-                        scratchBtn.disabled = true;
-                        scratchBtn.textContent = '📅 今日已购';
-                        scratchBtn.className = 'buy-btn purchased';
-                    } else {
-                        scratchBtn.disabled = false;
-                        scratchBtn.textContent = '购买 (1次)';
-                        scratchBtn.className = 'buy-btn';
-                    }
-                }
-
-                document.querySelectorAll('.daifu-btn').forEach(function(btn) {
-                    var type = btn.getAttribute('data-type');
-                    if (type === 'scratch') {
-                        btn.disabled = true;
-                        btn.textContent = '🎫 不支持代付';
-                    } else if (type === 'makeup') {
-                        if (makeupUsedCount >= 3) {
-                            btn.disabled = true;
-                            btn.textContent = '✅ 已用尽';
-                        } else {
-                            btn.disabled = false;
-                            btn.textContent = '🤝 代付 (' + (3 - makeupUsedCount) + '次)';
-                        }
-                    } else if (type === 'gamblers') {
-                        if (gamblersPurchaseCount >= 3) {
-                            btn.disabled = true;
-                            btn.textContent = '📅 今日已满';
-                        } else {
-                            btn.disabled = false;
-                            btn.textContent = '🤝 代付 (' + (3 - gamblersPurchaseCount) + '次)';
-                        }
-                    } else if (type === 'box') {
-                        if (boxPurchaseCount >= 5) {
-                            btn.disabled = true;
-                            btn.textContent = '📅 今日已满';
-                        } else {
-                            btn.disabled = false;
-                            btn.textContent = '🤝 代付 (' + (5 - boxPurchaseCount) + '次)';
-                        }
-                    } else {
-                        btn.disabled = false;
-                        btn.textContent = '🤝 代付';
-                    }
-                });
-            } catch (error) {
-                console.error('Update card states failed:', error);
-            }
-        }
-
-        function showDaifuQRCode(orderId, fullQrUrl) {
-            var modal = document.getElementById('daifuModal');
-            var container = document.getElementById('daifuQrContainer');
-            var linkDisplay = document.getElementById('daifuLinkDisplay');
-            var orderLink = document.getElementById('daifuOrderLink');
-
-            container.innerHTML = '';
-            linkDisplay.textContent = fullQrUrl;
-            orderLink.href = '/pay/' + orderId;
-
-            function generateQR() {
-                try {
-                    if (typeof QRCode !== 'undefined') {
-                        new QRCode(container, {
-                            text: fullQrUrl,
-                            width: 160,
-                            height: 160,
-                            colorDark: '#0b0e1a',
-                            colorLight: '#ffffff',
-                            correctLevel: QRCode.CorrectLevel.H
-                        });
-                        return true;
-                    }
-                    return false;
-                } catch (e) {
-                    console.error('QRCode generation failed:', e);
-                    return false;
-                }
-            }
-
-            if (!generateQR()) {
-                var img = document.createElement('img');
-                img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=' + encodeURIComponent(fullQrUrl);
-                img.style.width = '160px';
-                img.style.height = '160px';
-                img.style.borderRadius = '8px';
-                img.alt = '二维码';
-                img.onerror = function() {
-                    container.innerHTML = '<div style="width:160px;height:160px;background:#f0f0f0;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#666;flex-direction:column;gap:4px;">' +
-                        '<i class="fas fa-link" style="font-size:24px;color:#667eea;"></i>' +
-                        '复制链接分享给朋友</div>';
-                };
-                container.appendChild(img);
-            }
-
-            modal.style.display = 'flex';
-            showToast('🤝 代付订单已创建，分享二维码给朋友扫码支付', 'daifu');
-        }
-
-        document.getElementById('copyDaifuLinkBtn').addEventListener('click', function() {
-            var text = document.getElementById('daifuLinkDisplay').textContent;
-            if (text) {
-                navigator.clipboard.writeText(text).then(function() {
-                    showToast('✅ 链接已复制', 'success');
-                }).catch(function() {
-                    var range = document.createRange();
-                    var el = document.getElementById('daifuLinkDisplay');
-                    range.selectNode(el);
-                    window.getSelection().removeAllRanges();
-                    window.getSelection().addRange(range);
-                    document.execCommand('copy');
-                    showToast('✅ 链接已复制', 'success');
-                });
-            }
-        });
-
-        document.getElementById('daifuModal').addEventListener('click', function(e) {
-            if (e.target === this) {
-                this.style.display = 'none';
-            }
-        });
-
-        async function buyCard(type, isDaifu) {
-            var btn = document.querySelector(isDaifu ? '.daifu-btn[data-type="' + type + '"]' : '.buy-btn[data-type="' + type + '"]');
-            if (btn && btn.disabled) return;
-
-            var product = productData.find(function(p) { return p.type === type; });
-            if (!product) {
-                showToast('❌ 商品不存在', 'error');
-                return;
-            }
-
-            var qty = quantities[type] || 1;
-
-            var originalText = btn.textContent;
-            btn.disabled = true;
-            btn.innerHTML = '<span class="spinner"></span> 创建订单...';
-
-            try {
-                var data = await apiRequest('/api/order/create-batch', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        product_type: type,
-                        quantity: qty,
-                        is_daifu: isDaifu || false
-                    })
-                });
-
-                if (data.success) {
-                    if (isDaifu && data.is_daifu) {
-                        var baseUrl = window.location.origin;
-                        var fullQrUrl = data.full_qr_url || baseUrl + data.qr_url;
-                        showDaifuQRCode(data.order_id, fullQrUrl);
-                        btn.disabled = false;
-                        btn.innerHTML = originalText;
-                    } else {
-                        window.location.href = '/pay/' + data.order_id;
-                    }
-                }
-            } catch (error) {
-                showToast('创建订单失败: ' + error.message, 'error');
-                btn.disabled = false;
-                btn.innerHTML = originalText;
-            }
-        }
-
-        document.querySelectorAll('.tab').forEach(function(tab) {
-            tab.addEventListener('click', function() {
-                document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
-                this.classList.add('active');
-                document.querySelectorAll('.tab-content').forEach(function(c) { c.classList.remove('active'); });
-                var target = document.getElementById('tab' + this.getAttribute('data-tab').charAt(0).toUpperCase() + this.getAttribute('data-tab').slice(1));
-                if (target) target.classList.add('active');
-                var tabName = this.getAttribute('data-tab');
-                if (tabName === 'inventory') loadInventory(false);
-                if (tabName === 'coupons') loadCoupons(false);
-                if (tabName === 'orders') {
-                    loadOrders();
-                    startOrderRefresh();
-                } else {
-                    stopOrderRefresh();
-                }
-            });
-        });
-
-        document.getElementById('refreshBtn').addEventListener('click', function() {
-            var btn = this;
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
-            Promise.all([
-                loadUserInfo(true),
-                loadInventory(true),
-                loadCoupons(true),
-                loadOrders(),
-                loadProducts(),
-                verifyAccess(true),
-                updateMailBadge(true)
-            ]).then(function() {
-                showToast('🔄 已刷新', 'success');
-                btn.disabled = false;
-                btn.innerHTML = '<i class="fas fa-sync-alt"></i>';
-            }).catch(function(err) {
-                console.error('Refresh failed:', err);
-                btn.disabled = false;
-                btn.innerHTML = '<i class="fas fa-sync-alt"></i>';
-                showErrorBoundary('刷新失败: ' + (err.message || '未知错误'));
-            });
-        });
-
-        function startOrderRefresh() {
-            if (orderRefreshInterval) {
-                clearInterval(orderRefreshInterval);
-                orderRefreshInterval = null;
-            }
-            orderRefreshInterval = setInterval(function() {
-                var ordersTab = document.querySelector('.tab[data-tab="orders"]');
-                if (ordersTab && ordersTab.classList.contains('active')) {
-                    loadOrders();
-                }
-            }, 30000);
-        }
-
-        function stopOrderRefresh() {
-            if (orderRefreshInterval) {
-                clearInterval(orderRefreshInterval);
-                orderRefreshInterval = null;
-            }
-        }
-
-        async function continuePay(orderId) {
-            if (!orderId) {
-                showToast('❌ 订单ID无效', 'error');
-                return;
-            }
-
-            var btn = document.querySelector('.order-pay-btn[data-order="' + orderId + '"]');
-            if (btn) {
-                btn.disabled = true;
-                btn.textContent = '⏳ 跳转中...';
-            }
-
-            try {
-                var orderData = await apiRequest('/api/order/' + orderId);
-                var order = orderData.order || {};
-
-                if (order.status !== 'pending') {
-                    showToast('⚠️ 订单状态已变更，无法继续支付', 'warning');
-                    loadOrders();
-                    if (btn) {
-                        btn.disabled = false;
-                        btn.textContent = '💳 继续支付';
-                    }
-                    return;
-                }
-
-                var created_at = order.created_at || 0;
-                var now = Date.now();
-                if (now - created_at > 300000) {
-                    showToast('⚠️ 订单已过期（超过5分钟），请重新下单', 'warning');
-                    try {
-                        await apiRequest('/api/order/' + orderId + '/cancel', { method: 'POST' });
-                        loadOrders();
-                    } catch (e) {}
-                    if (btn) {
-                        btn.disabled = false;
-                        btn.textContent = '💳 继续支付';
-                    }
-                    return;
-                }
-
-                window.location.href = '/pay/' + orderId;
-            } catch (error) {
-                if (error.message && error.message.includes('订单已过期')) {
-                    showToast('⚠️ 订单已过期，请重新下单', 'warning');
-                    loadOrders();
-                } else if (error.message && error.message.includes('不存在')) {
-                    showToast('⚠️ 订单不存在或已被删除', 'warning');
-                    loadOrders();
-                } else {
-                    showToast('❌ 跳转失败: ' + error.message, 'error');
-                }
-                if (btn) {
-                    btn.disabled = false;
-                    btn.textContent = '💳 继续支付';
-                }
-            }
-        }
-
-        async function loadInventory(forceRefresh) {
-            try {
-                var data = await getCachedInventory(forceRefresh);
-                if (!data) {
-                    document.getElementById('inventoryList').innerHTML = '<div class="inventory-empty">加载失败，请刷新重试</div>';
-                    return;
-                }
-                renderInventory(data);
-            } catch (error) {
-                console.error('Load inventory failed:', error);
-                document.getElementById('inventoryList').innerHTML = '<div class="inventory-empty">加载失败，请刷新重试</div>';
-            }
-        }
-
-        function renderInventory(data) {
-            var container = document.getElementById('inventoryList');
-            var total = 0;
-            var html = '';
-
-            var categories = [
-                { key: 'pointCodes', label: '⭐ 普通积分卡', icon: '⭐', allowUse: true, allowRecycle: true },
-                { key: 'premiumPointCodes', label: '💎 高级积分卡', icon: '💎', allowUse: true, allowRecycle: true },
-                { key: 'specialPointCodes', label: '🌟 特殊积分卡', icon: '🌟', allowUse: true, allowRecycle: true },
-                { key: 'premiumBoostCodes', label: '💄 高级加成卡', icon: '💄', allowUse: true, allowRecycle: true },
-                { key: 'makeupCodes', label: '📝 补签卡', icon: '📝', allowUse: true, allowRecycle: false },
-                { key: 'gamblersCodes', label: '🎰 赌神卡', icon: '🎰', allowUse: true, allowRecycle: false },
-                { key: 'boxCodes', label: '🎁 盲盒卡', icon: '🎁', allowUse: true, allowRecycle: false },
-                { key: 'scratchCodes', label: '🎫 刮刮乐', icon: '🎫', allowUse: true, allowRecycle: false }
-            ];
-
-            categories.forEach(function(cat) {
-                var items = data[cat.key] || [];
-                if (items.length === 0) return;
-                total += items.length;
-                html += '<div class="inventory-category">';
-                html += '<div class="category-title">' + cat.icon + ' ' + cat.label + ' <span class="category-count">' + items.length + '张</span></div>';
-                html += '<div class="inventory-items">';
-                items.forEach(function(item) {
-                    var expireText = '';
-                    if (item.expiresIn !== undefined && item.expiresIn !== null) {
-                        if (item.expiresIn < 0.1) {
-                            expireText = '⏰ 即将过期';
-                        } else if (item.expiresIn < 1) {
-                            expireText = '⏰ ' + Math.round(item.expiresIn * 60) + '分钟';
-                        } else {
-                            expireText = '⏰ ' + Math.round(item.expiresIn) + '小时';
-                        }
-                    }
-
-                    var useBtn = '';
-                    var recycleBtn = '';
-
-                    if (cat.key === 'premiumBoostCodes') {
-                        useBtn = '<button class="use-btn" onclick="usePremiumBoostCode(\'' + item.code + '\')">使用</button>';
-                    } else if (cat.key === 'pointCodes' || cat.key === 'premiumPointCodes' || cat.key === 'specialPointCodes') {
-                        useBtn = '<button class="use-btn" onclick="usePointCode(\'' + item.code + '\')">使用</button>';
-                    } else if (cat.key === 'makeupCodes') {
-                        useBtn = '<button class="use-btn" onclick="useMakeupCode(\'' + item.code + '\')">使用</button>';
-                    } else if (cat.key === 'gamblersCodes') {
-                        useBtn = '<button class="use-btn" onclick="useGamblersCode(\'' + item.code + '\')">使用</button>';
-                    } else if (cat.key === 'boxCodes') {
-                        useBtn = '<button class="use-btn" onclick="useBoxCode(\'' + item.code + '\')">使用</button>';
-                    } else if (cat.key === 'scratchCodes') {
-                        useBtn = '<button class="use-btn" onclick="window.location.href=\'/scratch.html?code=' + encodeURIComponent(item.code) + '\'">去刮奖</button>';
-                    }
-
-                    if (cat.allowRecycle && item.recyclable) {
-                        var recycleKey = cat.key;
-                        if (recycleKey === 'premiumBoostCodes') {
-                            recycleKey = 'premium_boost';
-                        }
-                        recycleBtn = '<button class="use-btn recycle" onclick="recycleCode(\'' + item.code + '\', \'' + recycleKey + '\')">回收</button>';
-                    }
-
-                    html += '<div class="inventory-item">' + item.code + ' ' + expireText + ' ' + useBtn + ' ' + recycleBtn + '</div>';
-                });
-                html += '</div></div>';
-            });
-
-            if (total === 0) {
-                html = '<div class="inventory-empty">📭 背包为空，快去商城购买卡密吧</div>';
-            }
-
-            container.innerHTML = html;
-
-            var badge = document.getElementById('inventoryBadge');
-            if (total > 0) {
-                badge.style.display = 'inline';
-                badge.textContent = total;
-            } else {
-                badge.style.display = 'none';
-            }
-        }
-
-        async function loadCoupons(forceRefresh) {
-            try {
-                var data = await getCachedCoupons(forceRefresh);
-                if (!data) {
-                    document.getElementById('couponList').innerHTML = '<div class="inventory-empty">加载失败，请刷新重试</div>';
-                    return;
-                }
-                var coupons = data.coupons || [];
-                renderCoupons(coupons);
-            } catch (error) {
-                console.error('Load coupons failed:', error);
-                document.getElementById('couponList').innerHTML = '<div class="inventory-empty">加载失败，请刷新重试</div>';
-            }
-        }
-
-        function renderCoupons(coupons) {
-            var container = document.getElementById('couponList');
-            if (!coupons || coupons.length === 0) {
-                container.innerHTML = '<div class="inventory-empty">🎫 暂无可用优惠券</div>';
-                document.getElementById('couponBadge').style.display = 'none';
-                return;
-            }
-
-            var html = '';
-            coupons.forEach(function(c) {
-                var expireDate = new Date(c.expire_at);
-                var now = new Date();
-                var hoursLeft = Math.floor((expireDate - now) / 3600000);
-                var expireText = hoursLeft > 24 ? Math.floor(hoursLeft / 24) + '天后过期' : hoursLeft + '小时后过期';
-                if (hoursLeft < 0) expireText = '已过期';
-                html += '<div class="coupon-item">';
-                html += '<div class="coupon-info">';
-                html += '<div class="coupon-name">' + c.type_label + ' - ' + c.description + '</div>';
-                html += '<div class="coupon-desc">' + (c.threshold > 0 ? '满' + c.threshold + '可用' : '无门槛') + '</div>';
-                html += '</div>';
-                html += '<div class="coupon-expire">' + expireText + '</div>';
-                html += '</div>';
-            });
-
-            container.innerHTML = html;
-            document.getElementById('couponBadge').style.display = 'inline';
-            document.getElementById('couponBadge').textContent = coupons.length;
-        }
-
-        async function loadOrders() {
-            try {
-                var data = await apiRequest('/api/order/history?page=1&per_page=50');
-                var orders = data.orders || [];
-                renderOrders(orders);
-            } catch (error) {
-                console.error('Load orders failed:', error);
-                document.getElementById('orderList').innerHTML = '<div class="order-history-empty">加载失败，请刷新重试</div>';
-            }
-        }
-
-        function renderOrders(orders) {
-            var container = document.getElementById('orderList');
-            if (!orders || orders.length === 0) {
-                container.innerHTML = '<div class="order-history-empty">📋 暂无订单记录</div>';
-                return;
-            }
-
-            var html = '';
-            var now = Date.now();
-
-            orders.forEach(function(o) {
-                var status = o.status || 'pending';
-                var statusInfo = statusMap[status] || statusMap['pending'];
-                var time = new Date(o.created_at).toLocaleString('zh-CN');
-
-                var created_at = o.created_at || 0;
-                var isExpired = (status === 'pending' && (now - created_at) > 300000);
-
-                var actionBtn = '';
-                var extraInfo = '';
-                var refundBtn = '';
-
-                if (status === 'pending') {
-                    if (isExpired) {
-                        actionBtn = '<span style="font-size:12px;color:#e74c3c;">⏰ 已过期</span>';
-                    } else {
-                        var remaining = Math.max(0, 300000 - (now - created_at));
-                        var remainingSec = Math.ceil(remaining / 1000);
-                        actionBtn = '<button class="order-pay-btn" data-order="' + o.order_id + '" onclick="continuePay(\'' + o.order_id + '\')">💳 继续支付</button>';
-                    }
-                } else if (status === 'paid') {
-                    if (o.delivered) {
-                        actionBtn = '<span style="font-size:12px;color:#27ae60;">✅ 已发货（邮箱）</span>';
-                    } else {
-                        actionBtn = '<span style="font-size:12px;color:#f39c12;">⏳ 处理中</span>';
-                    }
-                    refundBtn = '<a href="/refund.html?order_id=' + o.order_id + '" class="order-refund-btn"><i class="fas fa-undo-alt"></i> 退款</a>';
-                } else if (status === 'cancelled') {
-                    actionBtn = '<span style="font-size:12px;color:#e74c3c;">❌ 已取消</span>';
-                    extraInfo = '订单已取消';
-                } else if (status === 'expired') {
-                    actionBtn = '<span style="font-size:12px;color:#e74c3c;">⏰ 已过期</span>';
-                    extraInfo = '订单已过期';
-                } else if (status === 'refunded') {
-                    actionBtn = '<span style="font-size:12px;color:#f39c12;">💳 已退款</span>';
-                    if (o.refund_amount) {
-                        extraInfo = '退款金额: ' + o.refund_amount.toFixed(2) + ' 积分';
-                    } else {
-                        extraInfo = '订单已退款';
-                    }
-                    refundBtn = '<a href="/refund.html?order_id=' + o.order_id + '" class="order-refund-btn refunded" disabled>✅ 已退款</a>';
-                } else if (status === 'frozen') {
-                    actionBtn = '<span style="font-size:12px;color:#a78bfa;">❄️ 已冻结</span>';
-                    extraInfo = '订单已被冻结，请联系管理员';
-                }
-
-                var remaining = Math.max(0, 300000 - (now - created_at));
-                var remainingSec = Math.ceil(remaining / 1000);
-                var expireTimer = '';
-                if (status === 'pending' && !isExpired && remainingSec > 0 && remainingSec < 300) {
-                    expireTimer = '<div class="order-expire-timer" data-order="' + o.order_id + '">⏱️ ' + remainingSec + '秒后过期</div>';
-                }
-
-                var extraInfoHtml = '';
-                if (extraInfo) {
-                    var extraClass = '';
-                    if (status === 'cancelled') extraClass = 'order-cancelled-info';
-                    else if (status === 'refunded') extraClass = 'order-refund-info';
-                    else if (status === 'frozen') extraClass = 'order-frozen-info';
-                    extraInfoHtml = '<div class="' + extraClass + '">' + extraInfo + '</div>';
-                }
-
-                html += '<div class="order-history-item" data-order="' + o.order_id + '">';
-                html += '<div class="order-info" data-order="' + o.order_id + '">';
-                html += '<div class="order-name">' + o.product_name + ' x' + o.quantity + '</div>';
-                html += '<div class="order-time">' + time + ' | 金额: ' + o.product_price + ' 积分</div>';
-                html += expireTimer;
-                html += extraInfoHtml;
-                html += '</div>';
-                html += '<div class="order-actions">';
-                html += '<span class="order-status ' + statusInfo.className + '">' + statusInfo.label + '</span>';
-                html += actionBtn;
-                html += refundBtn;
-                html += '</div>';
-                html += '</div>';
-            });
-
-            container.innerHTML = html;
-
-            var pendingOrders = orders.filter(function(o) { return o.status === 'pending'; });
-            if (pendingOrders.length > 0) {
-                startOrderRefresh();
-            }
-        }
-
-        async function usePremiumBoostCode(code) {
-            try {
-                var data = await apiRequest('/api/use-premium-boost-code', {
-                    method: 'POST',
-                    body: JSON.stringify({ premiumBoostCode: code })
-                });
-                showToast('✅ ' + data.message, 'success');
-                await loadInventory(true);
-                await loadUserInfo(true);
-            } catch (error) {
-                showToast('❌ ' + error.message, 'error');
-            }
-        }
-
-        async function usePointCode(code) {
-            try {
-                var data = await apiRequest('/api/use-point-code', {
-                    method: 'POST',
-                    body: JSON.stringify({ pointCode: code })
-                });
-                var msg = '✅ 使用成功！获得 ' + data.pointsEarned + ' 积分';
-                if (data.isPremium) msg += ' (高级卡)';
-                if (data.isSpecial) msg += ' (特殊卡)';
-                showToast(msg, 'success');
-                await loadInventory(true);
-                await loadUserInfo(true);
-            } catch (error) {
-                showToast('❌ ' + error.message, 'error');
-            }
-        }
-
-        async function useMakeupCode(code) {
-            try {
-                var data = await apiRequest('/api/use-makeup-code', {
-                    method: 'POST',
-                    body: JSON.stringify({ makeupCode: code })
-                });
-                showToast('✅ ' + data.message, 'success');
-                await loadInventory(true);
-                await loadUserInfo(true);
-            } catch (error) {
-                showToast('❌ ' + error.message, 'error');
-            }
-        }
-
-        async function useGamblersCode(code) {
-            try {
-                var data = await apiRequest('/api/use-gamblers-code', {
-                    method: 'POST',
-                    body: JSON.stringify({ gamblersCode: code })
-                });
-                showToast('✅ 使用成功！获得 ' + data.pointsEarned + ' 积分', 'success');
-                await loadInventory(true);
-                await loadUserInfo(true);
-            } catch (error) {
-                showToast('❌ ' + error.message, 'error');
-            }
-        }
-
-        async function useBoxCode(code) {
-            try {
-                var data = await apiRequest('/api/use-box-code', {
-                    method: 'POST',
-                    body: JSON.stringify({ boxCode: code })
-                });
-                showToast('✅ ' + data.message, 'success');
-                await loadInventory(true);
-                await loadUserInfo(true);
-            } catch (error) {
-                showToast('❌ ' + error.message, 'error');
-            }
-        }
-
-        async function recycleCode(code, type) {
-            var typeMap = {
-                'pointCodes': 'point',
-                'premiumPointCodes': 'premium_point',
-                'specialPointCodes': 'special_point',
-                'premium_boost': 'premium_boost'
-            };
-            var mappedType = typeMap[type];
-            if (!mappedType) {
-                showToast('❌ 该类型卡密不支持回收', 'error');
-                return;
-            }
-            if (!confirm('确认要回收此卡密吗？将获得原价10%的积分返还')) return;
-            try {
-                var data = await apiRequest('/api/recycle-code', {
-                    method: 'POST',
-                    body: JSON.stringify({ code: code, type: mappedType })
-                });
-                showToast('✅ 回收成功！获得 ' + data.recyclePrice + ' 积分', 'success');
-                await loadInventory(true);
-                await loadUserInfo(true);
-            } catch (error) {
-                showToast('❌ ' + error.message, 'error');
-            }
-        }
-
-        setInterval(function() {
-            if (document.hidden) return;
-            if (!isCacheValid('mail')) {
-                updateMailBadge(false);
-            }
-        }, 60000);
-
-        setInterval(function() {
-            if (document.hidden) return;
-            if (!isCacheValid('gateway')) {
-                checkAccessStillValid();
-            }
-        }, 60000);
-
-        setInterval(function() {
-            if (document.hidden) return;
-            fetchCsrfToken().catch(function(e) {
-                console.warn('Background CSRF token refresh failed:', e);
-            });
-        }, 240000);
-
-        async function init() {
-            if (isInitialized) return;
-            isInitialized = true;
-
-            try {
-                await fetchCsrfToken();
-
-                var hasAccess = await verifyAccess(false);
-                if (!hasAccess) {
-                    return;
-                }
-
-                var hasMallAccess = await checkMallRestriction();
-                if (!hasMallAccess) return;
-
-                document.getElementById('accessDenied').style.display = 'none';
-                document.getElementById('mallContent').style.display = 'block';
-                hideErrorBoundary();
-
-                await Promise.all([
-                    loadProducts(),
-                    loadUserInfo(false),
-                    loadInventory(false),
-                    loadCoupons(false),
-                    loadOrders(),
-                    updateMailBadge(false)
-                ]);
-
-                startAccessCheck();
-            } catch (error) {
-                console.error('Init error:', error);
-                showErrorBoundary('初始化失败: ' + (error.message || '未知错误'));
-                if (initRetryCount < MAX_INIT_RETRIES) {
-                    initRetryCount++;
-                    setTimeout(init, 3000);
-                }
-            }
-        }
-
-        init();
-    </script>
+      });
+    }).catch(function (err) {
+      console.warn('初始化失败：', err);
+      denyAccess('页面加载失败：' + ((err && err.message) || '请刷新重试'));
+    });
+  }
+
+  function loadUserInfo() {
+    return loadAuth(true).then(function (data) {
+      if (!data || !data.authenticated) {
+        window.location.href = '/login.html';
+        return null;
+      }
+      updateMailBadge(false);
+      return data;
+    });
+  }
+
+  function denyAccess(message) {
+    stopAccessWatch();
+    var denied = $('#accessDenied');
+    var text = $('#accessDeniedText');
+    var root = $('#mallRoot');
+    if (text) text.textContent = message;
+    if (denied) denied.hidden = false;
+    if (root) root.hidden = true;
+    var sub = $('#brandSub');
+    if (sub) sub.textContent = '通行卡密校验未通过';
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+  if (document.readyState === 'interactive' || document.readyState === 'complete') init();
+})();
+</script>
 </body>
 </html>

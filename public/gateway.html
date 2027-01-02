@@ -161,14 +161,14 @@
         .card-item .buy-btn:disabled{opacity:0.5;cursor:not-allowed;transform:none;box-shadow:none}
         .card-item .buy-btn.bought{background:linear-gradient(135deg,#34d399,#10b981);color:white;box-shadow:0 6px 18px rgba(52,211,153,0.3)}
         .card-item .buy-btn.used{background:rgba(120,113,108,0.3);color:#a8a29e;box-shadow:none}
-        .daifu-section{
+
             background:rgba(251,191,36,0.05);
             border-radius:18px;
             padding:18px 20px;
             margin-top:18px;
             border:1px solid rgba(251,191,36,0.15);
         }
-        .daifu-section .daifu-title{
+
             font-size:14px;
             font-weight:800;
             color:#fbbf24;
@@ -177,9 +177,9 @@
             gap:8px;
             margin-bottom:8px;
         }
-        .daifu-section .daifu-desc{font-size:12px;color:#a16207;margin-bottom:12px;font-weight:500}
-        .daifu-section .daifu-input-group{display:flex;gap:10px;flex-wrap:wrap}
-        .daifu-section .daifu-input-group input{
+
+
+
             flex:2;
             min-width:140px;
             padding:12px 18px;
@@ -193,9 +193,9 @@
             color:#fde68a;
             font-weight:600;
         }
-        .daifu-section .daifu-input-group input::placeholder{color:#78350f}
-        .daifu-section .daifu-input-group input:focus{border-color:#fbbf24;box-shadow:0 0 0 4px rgba(251,191,36,0.15);background:rgba(26,18,8,0.8)}
-        .daifu-section .daifu-input-group button{
+
+
+
             padding:12px 26px;
             background:linear-gradient(135deg,#fbbf24,#f59e0b);
             color:#1a1208;
@@ -207,9 +207,9 @@
             transition:all 0.3s;
             box-shadow:0 6px 18px rgba(251,191,36,0.3);
         }
-        .daifu-section .daifu-input-group button:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 12px 30px rgba(251,191,36,0.45)}
-        .daifu-section .daifu-input-group button:disabled{opacity:0.5;cursor:not-allowed;transform:none;box-shadow:none}
-        .daifu-result{
+
+
+
             margin-top:12px;
             padding:14px;
             border-radius:14px;
@@ -218,9 +218,9 @@
             display:none;
             font-weight:600;
         }
-        .daifu-result.success{display:block;background:rgba(52,211,153,0.12);color:#6ee7b7;border:1px solid rgba(52,211,153,0.25)}
-        .daifu-result.error{display:block;background:rgba(248,113,113,0.12);color:#fca5a5;border:1px solid rgba(248,113,113,0.25)}
-        .daifu-result .qr-link{
+
+
+
             display:block;
             margin-top:8px;
             font-family:'SF Mono',monospace;
@@ -233,8 +233,8 @@
             cursor:pointer;
             border:1px solid rgba(251,191,36,0.2);
         }
-        .daifu-result .qr-link:hover{background:rgba(251,191,36,0.15)}
-        .daifu-result .copy-daifu-btn{
+
+
             margin-top:10px;
             padding:6px 18px;
             background:linear-gradient(135deg,#fbbf24,#f59e0b);
@@ -335,9 +335,9 @@
             .card-item{flex-direction:column;align-items:stretch;text-align:center}
             .card-item .buy-btn{width:100%}
             .user-status{flex-direction:column;text-align:center}
-            .daifu-section .daifu-input-group{flex-direction:column}
-            .daifu-section .daifu-input-group input{width:100%}
-            .daifu-section .daifu-input-group button{width:100%}
+
+
+
             .price-multiplier-info{flex-direction:column;text-align:center}
         }
     </style>
@@ -434,16 +434,6 @@
                     <button class="buy-btn" data-type="permanent">购买</button>
                 </div>
             </div>
-        </div>
-
-        <div class="daifu-section" id="daifuSection">
-            <div class="daifu-title"><i class="fas fa-hand-holding-usd"></i> 🤝 代付商城入口</div>
-            <div class="daifu-desc">输入朋友分享的代付二维码链接或代付码，帮朋友支付订单</div>
-            <div class="daifu-input-group">
-                <input type="text" id="daifuInput" placeholder="粘贴代付链接或代付码" autocomplete="off">
-                <button id="daifuSubmitBtn"><i class="fas fa-arrow-right"></i> 前往代付</button>
-            </div>
-            <div id="daifuResult" class="daifu-result"></div>
         </div>
 
         <div class="price-update-tip" id="priceUpdateTip">🔄 价格实时更新中...</div>
@@ -914,92 +904,6 @@
                 loadStock();
             }
         }
-
-        function extractTokenFromInput(input) {
-            var trimmed = input.trim();
-            if (!trimmed) return null;
-            if (trimmed.includes('/qr/')) {
-                var parts = trimmed.split('/qr/');
-                var token = parts[parts.length - 1].split('?')[0].split('#')[0];
-                return token.trim() || null;
-            }
-            var urlMatch = trimmed.match(/qr\/([a-zA-Z0-9_\-]+)/);
-            if (urlMatch) return urlMatch[1];
-            var tokenMatch = trimmed.match(/^[a-zA-Z0-9_\-]+$/);
-            if (tokenMatch) return tokenMatch[0];
-            return null;
-        }
-
-        document.getElementById('daifuSubmitBtn').addEventListener('click', async function() {
-            var input = document.getElementById('daifuInput').value.trim();
-            var resultDiv = document.getElementById('daifuResult');
-            if (!input) {
-                resultDiv.className = 'daifu-result error';
-                resultDiv.textContent = '❌ 请输入代付链接或代付码';
-                resultDiv.style.display = 'block';
-                return;
-            }
-            var token = extractTokenFromInput(input);
-            if (!token) {
-                resultDiv.className = 'daifu-result error';
-                resultDiv.textContent = '❌ 无效的代付链接或代付码，请检查后重新输入';
-                resultDiv.style.display = 'block';
-                return;
-            }
-            var btn = this;
-            btn.disabled = true;
-            btn.innerHTML = '<span class="loading-spinner"></span> 验证中...';
-            resultDiv.style.display = 'none';
-            try {
-                var data = await apiRequest('/api/order/qr/' + token, {
-                    method: 'GET'
-                });
-                if (data.valid && data.redirect_url) {
-                    var isDaifu = data.is_daifu || false;
-                    var owner = data.owner || '';
-                    var status = data.status || 'pending';
-                    var productName = data.product_name || '未知商品';
-                    if (isDaifu && status === 'pending') {
-                        resultDiv.className = 'daifu-result success';
-                        resultDiv.innerHTML = '✅ 代付订单验证成功！<br>商品: <strong>' + productName + '</strong><br>商品归属: <strong>' + owner + '</strong><br>即将跳转到支付页面...';
-                        resultDiv.style.display = 'block';
-                        setTimeout(function() {
-                            window.location.href = data.redirect_url;
-                        }, 1500);
-                    } else if (isDaifu && status === 'paid') {
-                        resultDiv.className = 'daifu-result error';
-                        resultDiv.innerHTML = '⚠️ 此代付订单已被支付<br>商品归属: <strong>' + owner + '</strong>';
-                        resultDiv.style.display = 'block';
-                    } else if (!isDaifu) {
-                        resultDiv.className = 'daifu-result error';
-                        resultDiv.textContent = '⚠️ 这不是代付订单，请使用普通方式购买';
-                        resultDiv.style.display = 'block';
-                    } else {
-                        resultDiv.className = 'daifu-result error';
-                        resultDiv.textContent = '⚠️ 订单状态异常: ' + status;
-                        resultDiv.style.display = 'block';
-                    }
-                } else {
-                    var errorMsg = data.error || '验证失败';
-                    resultDiv.className = 'daifu-result error';
-                    resultDiv.textContent = '❌ ' + errorMsg;
-                    resultDiv.style.display = 'block';
-                }
-            } catch (error) {
-                resultDiv.className = 'daifu-result error';
-                resultDiv.textContent = '❌ 验证失败: ' + error.message;
-                resultDiv.style.display = 'block';
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = '<i class="fas fa-arrow-right"></i> 前往代付';
-            }
-        });
-
-        document.getElementById('daifuInput').addEventListener('keypress', function(e) {
-            if (e.key === 'Enter') {
-                document.getElementById('daifuSubmitBtn').click();
-            }
-        });
 
         document.querySelectorAll('.buy-btn').forEach(function(btn) {
             btn.addEventListener('click', function(e) {

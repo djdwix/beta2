@@ -1,147 +1,300 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
-    <title>虚拟手机号生成器 - 主控台</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0a1a">
+  <meta name="description" content="虚拟手机号生成器主控台：生成手机号、验证授权码、每日签到、查看积分与卡密通知。">
+  <title>主控台 · 虚拟手机号生成器</title>
+  <link rel="stylesheet" href="style.css">
 </head>
-<body>
-    <div class="container">
-        <div class="header">
-            <div>
-                <h2>📱 虚拟手机号生成器</h2>
-                <div class="user-info" id="userInfo"></div>
-            </div>
-            <div class="points-display">
-                <span>⭐ 总积分: <span id="totalPoints">0</span></span>
-                <span>📅 今日已获: <span id="dailyEarnedPoints">0</span>/14</span>
-                <span id="boostIndicator" style="display:none;">💎 高级加成 <span id="boostTimer">0:00</span></span>
-                <a href="/mail.html" class="mail-link" id="mailLink" style="position:relative;">📬 邮箱 <span id="mailBadge" style="display:none;position:absolute;top:-6px;right:-8px;background:#e74c3c;color:white;border-radius:50%;padding:0 6px;font-size:11px;font-weight:bold;">0</span></a>
-                <a href="/pool.html" class="mall-link" style="background:rgba(255,255,255,0.2);border-radius:20px;padding:4px 12px;color:white;text-decoration:none;font-size:13px;">🏊 瓜分池</a>
-                <a href="/fund.html" class="mall-link" style="background:rgba(255,255,255,0.2);border-radius:20px;padding:4px 12px;color:white;text-decoration:none;font-size:13px;">🏦 理财</a>
-                <a href="/scratch.html" class="mall-link" style="background:rgba(255,255,255,0.2);border-radius:20px;padding:4px 12px;color:white;text-decoration:none;font-size:13px;">🎫 刮刮乐</a>
-                <a href="/gateway.html" class="mall-link">🎁 积分商城</a>
-                <a href="/calendar.html" class="mall-link" style="background:rgba(255,255,255,0.2);border-radius:20px;padding:4px 12px;color:white;text-decoration:none;font-size:13px;">📅 日历</a>
-                <a href="/player_center.html" class="mall-link">👤 玩家中心</a>
-                <a href="/GAME/" class="nav-btn" style="background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#1a1a2e;">
-    <i class="fas fa-gamepad"></i> 游戏中心
-</a>
-                <a href="/customer_service.html" class="mall-link" style="background:rgba(255,255,255,0.2);border-radius:20px;padding:4px 12px;color:white;text-decoration:none;font-size:13px;">💬 客服</a>
-                <a href="/feedback.html" class="mall-link" style="background:rgba(255,255,255,0.2);border-radius:20px;padding:4px 12px;color:white;text-decoration:none;font-size:13px;">💬 意见反馈</a>
-            </div>
-            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                <button id="cancellationBtn" class="logout-btn" style="background: rgba(231, 76, 60, 0.8);">🗑️ 注销账号</button>
-                <button id="logoutBtn" class="logout-btn">🚪 退出登录</button>
-            </div>
-        </div>
+<body class="console">
+  <a class="skip-link" href="#mainContent">跳到主内容</a>
 
-        <div id="identityWarning" class="identity-warning" style="display:none;">
-            <div>
-                <strong>⚠️ 身份认证未完成</strong>
-                <span>完成身份认证后可使用全部功能</span>
-            </div>
-            <a href="/identity_verification.html" class="identity-warning-btn">立即认证</a>
-        </div>
+  <!-- 载入遮罩：鉴权失败时展示重试 -->
+  <div class="boot" id="bootScreen" role="status" aria-live="polite">
+    <div class="boot-card">
+      <div class="boot-spinner" id="bootSpinner" aria-hidden="true"></div>
+      <p class="boot-title" id="bootTitle">正在载入主控台…</p>
+      <p class="boot-sub" id="bootSub">校验登录状态与账户信息</p>
+      <button class="btn btn-primary" id="bootRetryBtn" type="button" hidden>重试</button>
+    </div>
+  </div>
 
-        <div id="announcementSection" class="announcement-section" style="display:none;">
-            <div class="announcement-header">
-                <span><i class="fas fa-bullhorn"></i> 系统公告</span>
-                <button id="toggleAnnouncementBtn" class="toggle-announcement-btn"><i class="fas fa-chevron-up"></i></button>
-            </div>
-            <div id="announcementList" class="announcement-list"></div>
-        </div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/index.html" aria-label="虚拟手机号生成器 · 主控台">
+        <span class="brand-mark" aria-hidden="true">📱</span>
+        <span class="brand-text"><b>虚拟手机号</b><small>主控台</small></span>
+      </a>
 
-        <div id="mainContent" style="display:none;">
-            <div class="attendance-section">
-                <div class="attendance-info">
-                    <span>📅 累计签到: <span id="attendanceTotalDays">0</span>天</span>
-                    <span>🔥 连续签到: <span id="attendanceConsecutiveDays">0</span>天</span>
-                    <span>📊 今日积分: <span id="attendanceDailyEarned">0</span>/14</span>
-                </div>
-                <div id="attendanceBtnWrapper" style="display:flex;">
-                    <button id="attendanceBtn" class="attendance-btn">✅ 每日签到 (+0.3积分)</button>
-                </div>
-            </div>
+      <div class="account" aria-label="账户信息">
+        <span class="avatar" id="userAvatar" aria-hidden="true">·</span>
+        <span class="account-meta">
+          <span class="account-name" id="userInfo">载入中…</span>
+          <span class="account-sub" id="userSub">正在验证登录状态…</span>
+        </span>
+      </div>
 
-            <div id="dailyBonusSection" class="daily-bonus-section" style="display:none;">
-                <div>
-                    <strong>🎉 恭喜！</strong> 您昨日达到了14积分上限
-                    <span style="font-size:12px; color:#666;">（已发送至邮箱）</span>
-                </div>
-                <button id="claimDailyBonusBtn" class="claim-bonus-btn">📬 前往邮箱领取</button>
-            </div>
-
-            <div class="phone-generator">
-                <button id="generateBtn" class="generate-btn">✨ 生成手机号</button>
-                <div id="cooldownTimer" class="cooldown-timer"></div>
-                <div id="phoneDisplay" class="phone-display">
-                    <span class="placeholder">点击生成获取号码</span>
-                </div>
-            </div>
-            <div class="auth-code-section">
-                <div class="section-header">
-                    <h3>📜 授权码记录</h3>
-                    <span class="record-count" id="recordCount">0</span>
-                </div>
-                <div id="recordsList" class="records-list">
-                    <div class="empty-state">暂无授权码记录</div>
-                </div>
-                <div class="verify-section">
-                    <div class="verify-input-wrapper">
-                        <input type="text" id="authCodeInput" class="auth-code-input" placeholder="输入授权码（仅限大写字母+数字）" maxlength="8" autocomplete="off">
-                        <button id="verifyBtn" disabled>🔓 验证并获取积分</button>
-                    </div>
-                </div>
-                <div id="fullPhoneDisplay" class="full-phone-display" style="display:none;"></div>
-            </div>
-        </div>
+      <div class="topbar-actions">
+        <a class="icon-btn" id="mailLink" href="/mail.html" title="站内邮箱" aria-label="站内邮箱">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7.5 8 5.5 8-5.5"/></svg>
+          <span class="dot-badge" id="mailBadge" hidden>0</span>
+        </a>
+        <button class="icon-btn icon-btn-danger" id="cancellationBtn" type="button" title="注销账号" aria-label="注销账号">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V5.2A1.2 1.2 0 0 1 10.2 4h3.6A1.2 1.2 0 0 1 15 5.2V7"/><path d="M6.5 7l.9 12.1A2 2 0 0 0 9.4 21h5.2a2 2 0 0 0 2-1.9L17.5 7"/><path d="M10 11v6M14 11v6"/></svg>
+        </button>
+        <button class="btn btn-ghost" id="logoutBtn" type="button">退出</button>
+      </div>
     </div>
 
-    <div id="attendanceRewardModal" class="modal" style="display:none;">
-        <div class="modal-content">
-            <h3>🎁 签到奖励</h3>
-            <div id="rewardList"></div>
-            <button onclick="document.getElementById('attendanceRewardModal').style.display='none'">确定</button>
-        </div>
+    <div class="statbar" role="group" aria-label="账户数据概览">
+      <div class="stat">
+        <span class="stat-label">总积分</span>
+        <span class="stat-value" id="totalPoints">0.00</span>
+      </div>
+      <div class="stat stat-wide">
+        <span class="stat-label">今日已获</span>
+        <span class="stat-value"><b id="dailyEarnedPoints">0.00</b><small>/ 14</small></span>
+        <span class="progress" aria-hidden="true"><i id="dailyProgressBar"></i></span>
+      </div>
+      <div class="stat stat-boost" id="boostIndicator" role="status" hidden>
+        <span aria-hidden="true">💎</span>
+        <span>高级加成</span>
+        <b id="boostTimer">0:00</b>
+      </div>
     </div>
+  </header>
 
-    <div id="cancellationModal" class="modal" style="display:none;">
-        <div class="modal-content" style="max-width: 540px;">
-            <h3 style="color: #e74c3c; margin-bottom: 16px;">🗑️ 注销账号</h3>
-            <p style="color: #e74c3c; font-size: 13px; margin-bottom: 20px; background: #fef2f2; padding: 10px; border-radius: 8px;">⚠️ 警告：注销后所有数据将被永久删除，无法恢复！</p>
+  <main class="page">
+    <section class="banner banner-warn" id="identityWarning" role="alert" hidden>
+      <span class="banner-icon" aria-hidden="true">🛡️</span>
+      <div class="banner-copy">
+        <strong>身份认证未完成</strong>
+        <p>完成实名认证后即可生成手机号、进行每日签到，并解锁全部账户功能。</p>
+      </div>
+      <a class="btn btn-danger" href="/identity_verification.html">立即认证</a>
+    </section>
 
-            <div id="cancelEmailMethod">
-                <div style="margin-bottom:20px;">
-                    <label style="display: block; margin-bottom: 8px; font-size: 14px; font-weight: 500; color: #333;">绑定邮箱</label>
-                    <input type="email" id="cancelEmailInput" placeholder="请输入绑定邮箱" style="width:100%; padding: 12px; border: 2px solid #e0e0e0; border-radius: 12px; font-size: 14px;">
-                </div>
-                <div style="margin-bottom:20px;">
-                    <label style="display: block; margin-bottom: 8px; font-size: 14px; font-weight: 500; color: #333;">邮箱验证码</label>
-                    <div style="display: flex; gap: 12px;">
-                        <input type="text" id="cancelEmailCode" placeholder="请输入6位验证码" maxlength="6" style="flex:1; padding: 12px; border: 2px solid #e0e0e0; border-radius: 12px; font-size: 14px; text-align: center; letter-spacing: 4px; font-family: monospace;">
-                        <button id="sendCancelEmailCodeBtn" style="padding: 12px 20px; background: linear-gradient(135deg, #667eea, #764ba2); color: white; border: none; border-radius: 12px; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap;">发送验证码</button>
-                    </div>
-                    <div id="cancelEmailCountdown" style="font-size: 12px; color: #999; margin-top: 4px;"></div>
-                </div>
-            </div>
+    <nav class="quicklinks" aria-label="快捷入口">
+      <a class="quicklink" href="/mail.html">
+        <span class="ql-emoji" aria-hidden="true">📬</span>
+        <span class="ql-name">站内邮箱</span>
+        <span class="ql-desc">卡密与通知</span>
+      </a>
+      <a class="quicklink" href="/pool.html">
+        <span class="ql-emoji" aria-hidden="true">🏊</span>
+        <span class="ql-name">瓜分池</span>
+        <span class="ql-desc">每日分红</span>
+      </a>
+      <a class="quicklink" href="/fund.html">
+        <span class="ql-emoji" aria-hidden="true">🏦</span>
+        <span class="ql-name">理财</span>
+        <span class="ql-desc">存取生息</span>
+      </a>
+      <a class="quicklink" href="/scratch.html">
+        <span class="ql-emoji" aria-hidden="true">🎫</span>
+        <span class="ql-name">刮刮乐</span>
+        <span class="ql-desc">刮开有奖</span>
+      </a>
+      <a class="quicklink" href="/gateway.html">
+        <span class="ql-emoji" aria-hidden="true">🎁</span>
+        <span class="ql-name">积分商城</span>
+        <span class="ql-desc">兑换好物</span>
+      </a>
+      <a class="quicklink" href="/calendar.html">
+        <span class="ql-emoji" aria-hidden="true">📅</span>
+        <span class="ql-name">签到日历</span>
+        <span class="ql-desc">赏览记录</span>
+      </a>
+      <a class="quicklink" href="/player_center.html">
+        <span class="ql-emoji" aria-hidden="true">👤</span>
+        <span class="ql-name">玩家中心</span>
+        <span class="ql-desc">账号与背包</span>
+      </a>
+      <a class="quicklink" href="/GAME/">
+        <span class="ql-emoji" aria-hidden="true">🎮</span>
+        <span class="ql-name">游戏中心</span>
+        <span class="ql-desc">休息一下</span>
+      </a>
+      <a class="quicklink" href="/customer_service.html">
+        <span class="ql-emoji" aria-hidden="true">🎧</span>
+        <span class="ql-name">在线客服</span>
+        <span class="ql-desc">随时答疑</span>
+      </a>
+      <a class="quicklink" href="/feedback.html">
+        <span class="ql-emoji" aria-hidden="true">📝</span>
+        <span class="ql-name">意见反馈</span>
+        <span class="ql-desc">告诉我们</span>
+      </a>
+    </nav>
 
-            <div style="background: #fef2f2; border-radius: 12px; padding: 12px; margin-bottom: 24px; border-left: 4px solid #e74c3c;">
-                <div style="display: flex; align-items: flex-start; gap: 10px;">
-                    <input type="checkbox" id="promiseCheckbox" style="margin-top: 2px; width: 18px; height: 18px; cursor: pointer;">
-                    <label for="promiseCheckbox" style="font-size: 12px; color: #666; line-height: 1.5; cursor: pointer;">我已阅读并同意：<br>1. 注销后所有个人数据将被永久删除<br>2. 注销后账号无法恢复，所有积分和卡密将清零<br>3. 确认无未使用的卡密和积分</label>
-                </div>
-            </div>
+    <section class="panel panel-announce" id="announcementSection" hidden>
+      <button class="announce-head" id="toggleAnnouncementBtn" type="button" aria-expanded="true" aria-controls="announcementList">
+        <span class="panel-title"><span aria-hidden="true">📢</span> 系统公告</span>
+        <span class="chevron" aria-hidden="true"></span>
+      </button>
+      <div class="announce-list" id="announcementList"></div>
+    </section>
 
-            <div style="display: flex; gap: 12px;">
-                <button id="confirmCancellationBtn" style="flex: 1; padding: 12px; background: #e74c3c; color: white; border: none; border-radius: 40px; font-size: 16px; font-weight: 600; cursor: pointer;">确认注销 (邮箱验证)</button>
-                <button id="closeCancellationModal" style="flex: 1; padding: 12px; background: #999; color: white; border: none; border-radius: 40px; font-size: 16px; font-weight: 600; cursor: pointer;">取消</button>
-            </div>
-            <div id="cancellationMessage" style="margin-top: 16px; font-size: 13px; text-align: center;"></div>
+    <div id="mainContent" hidden>
+      <section class="banner banner-bonus" id="dailyBonusSection" hidden>
+        <span class="banner-icon" aria-hidden="true">🎉</span>
+        <div class="banner-copy">
+          <strong>昨日满额奖励已到账</strong>
+          <p>您昨日达到 14 积分上限，奖励卡密已发送至站内邮箱，请及时领取。</p>
         </div>
-    </div>
+        <button class="btn btn-ok" id="claimDailyBonusBtn" type="button">📬 前往邮箱领取</button>
+      </section>
 
-    <script src="script.js"></script>
+      <div class="dashboard">
+        <section class="panel panel-hero">
+          <div class="panel-head">
+            <h2 class="panel-title">生成手机号</h2>
+            <span class="tag tag-soft">单次 +0.1 ~ 0.5 积分</span>
+          </div>
+
+          <button class="btn btn-primary btn-xl" id="generateBtn" type="button">✨ 生成手机号</button>
+          <p class="cooldown-timer" id="cooldownTimer" role="status"></p>
+
+          <div class="phone-display" id="phoneDisplay" aria-live="polite">
+            <span class="placeholder">点击上方按钮，获取一个虚拟手机号</span>
+          </div>
+
+          <ol class="steps">
+            <li><b>生成号码</b>：获取号码与 8 位授权码</li>
+            <li><b>验证授权码</b>：验证通过即获得积分</li>
+            <li><b>注意时效</b>：授权码 3 分钟内有效</li>
+          </ol>
+        </section>
+
+        <section class="panel panel-attend">
+          <div class="panel-head">
+            <h2 class="panel-title">每日签到</h2>
+            <span class="tag tag-soft">每日 00:00 重置</span>
+          </div>
+
+          <div class="attend-grid">
+            <div class="metric">
+              <span class="metric-label">累计签到</span>
+              <span class="metric-value"><b id="attendanceTotalDays">0</b><small>天</small></span>
+            </div>
+            <div class="metric">
+              <span class="metric-label">连续签到</span>
+              <span class="metric-value"><b id="attendanceConsecutiveDays">0</b><small>天</small></span>
+            </div>
+            <div class="metric">
+              <span class="metric-label">今日积分</span>
+              <span class="metric-value"><b id="attendanceDailyEarned">0.0</b><small>/14</small></span>
+            </div>
+          </div>
+
+          <div class="attend-actions" id="attendanceBtnWrapper">
+            <button class="btn btn-ok btn-block" id="attendanceBtn" type="button" disabled>⏳ 积分满 3 分可签到</button>
+          </div>
+          <div class="attend-done" id="attendanceDone" hidden>
+            <span aria-hidden="true">✅</span> 今日已签到，明天 00:00 后可再次签到
+          </div>
+
+          <button class="btn btn-soft btn-block" id="attendanceMilestoneBtn" type="button">🏆 查看签到里程碑</button>
+          <p class="hint">当日获得积分达到 3 分后即可签到，签到额外奖励 0.3 积分。</p>
+        </section>
+      </div>
+
+      <section class="panel panel-records">
+        <div class="panel-head">
+          <h2 class="panel-title">授权码记录 <span class="count" id="recordCount">0</span></h2>
+          <button class="icon-btn icon-btn-light" id="refreshBtn" type="button" title="刷新数据" aria-label="刷新数据">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3.5V9h-5.5"/></svg>
+          </button>
+        </div>
+
+        <div class="records-list" id="recordsList">
+          <div class="empty-state">📭 暂无授权码记录</div>
+        </div>
+
+        <form class="verify" id="verifyForm" autocomplete="off">
+          <label class="verify-label" for="authCodeInput">验证授权码</label>
+          <div class="verify-row">
+            <input class="auth-code-input" id="authCodeInput" type="text" placeholder="输入 8 位授权码（大写字母 + 数字）"
+                   maxlength="8" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false">
+            <button class="btn btn-primary" id="verifyBtn" type="submit" disabled>🔓 验证并获取积分</button>
+          </div>
+          <p class="hint" id="verifyHint">请先生成手机号，授权码会自动保存到记录中。</p>
+        </form>
+
+        <div class="full-phone-display" id="fullPhoneDisplay" hidden></div>
+      </section>
+
+      <footer class="page-footer">
+        <p>积分与卡密数据实时来自服务器 · <a href="/login.html">切换账号</a></p>
+      </footer>
+    </div>
+  </main>
+
+  <!-- 签到奖励弹窗 -->
+  <div class="modal" id="attendanceRewardModal" role="dialog" aria-modal="true" aria-labelledby="rewardModalTitle" hidden>
+    <div class="modal-content">
+      <button class="modal-x" type="button" data-close="attendanceRewardModal" aria-label="关闭">×</button>
+      <h3 id="rewardModalTitle">🎁 签到奖励</h3>
+      <div class="reward-list" id="rewardList"></div>
+      <button class="btn btn-primary btn-block" type="button" data-close="attendanceRewardModal">收下奖励</button>
+    </div>
+  </div>
+
+  <!-- 签到里程碑弹窗 -->
+  <div class="modal" id="attendanceMilestoneModal" role="dialog" aria-modal="true" aria-labelledby="attendanceMilestoneTitle" hidden>
+    <div class="modal-content modal-wide">
+      <button class="modal-x" type="button" data-close="attendanceMilestoneModal" aria-label="关闭">×</button>
+      <h3 id="attendanceMilestoneTitle">🏆 签到里程碑</h3>
+      <p class="modal-summary" id="attendanceMilestoneSummary"></p>
+      <div id="attendanceMilestoneTracks" class="milestone-tracks"></div>
+      <button class="btn btn-soft btn-block" type="button" data-close="attendanceMilestoneModal">知道了</button>
+    </div>
+  </div>
+
+  <!-- 注销账号弹窗 -->
+  <div class="modal" id="cancellationModal" role="dialog" aria-modal="true" aria-labelledby="cancellationTitle" hidden>
+    <div class="modal-content modal-danger">
+      <button class="modal-x" type="button" data-close="cancellationModal" aria-label="关闭">×</button>
+      <h3 id="cancellationTitle">注销账号</h3>
+      <p class="danger-note">⚠️ 注销后账号数据将被永久删除，积分、卡密与所有记录无法恢复。</p>
+
+      <div class="field-grid" id="cancelEmailMethod">
+        <label class="field">
+          <span>绑定邮箱</span>
+          <input id="cancelEmailInput" type="email" placeholder="请输入账号绑定的邮箱" autocomplete="email">
+        </label>
+        <label class="field">
+          <span>邮箱验证码</span>
+          <span class="field-row">
+            <input id="cancelEmailCode" type="text" placeholder="6 位验证码" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
+            <button class="btn btn-soft" id="sendCancelEmailCodeBtn" type="button">发送验证码</button>
+          </span>
+          <em class="field-note" id="cancelEmailCountdown"></em>
+        </label>
+      </div>
+
+      <label class="promise">
+        <input id="promiseCheckbox" type="checkbox">
+        <span>我已阅读并同意：注销后所有个人数据永久删除，积分与卡密清零，账号无法恢复。</span>
+      </label>
+
+      <div class="modal-actions">
+        <button class="btn btn-danger" id="confirmCancellationBtn" type="button">确认注销（邮箱验证）</button>
+        <button class="btn btn-ghost-light" id="closeCancellationModal" type="button">取消</button>
+      </div>
+      <p class="form-message" id="cancellationMessage" role="status"></p>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <div class="noscript">本页面需要启用 JavaScript 才能生成手机号与查看记录，请在浏览器设置中开启后刷新。</div>
+  </noscript>
+
+  <script src="script.js"></script>
 </body>
 </html>

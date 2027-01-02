@@ -34,7 +34,6 @@ import math
 import hmac
 import csv
 import game
-import qrcode
 from io import BytesIO
 import email_service
 import atexit
@@ -472,10 +471,10 @@ app.config['MAX_CONTENT_LENGTH'] = 10 * 1024 * 1024
 
 LRC_TS = re.compile(r"\[(\d{1,2}):(\d{1,2})(?:\.(\d+))?\]")
 
-QR_SECRET = os.getenv('QR_SECRET')
-if not QR_SECRET:
-    raise ValueError("QR_SECRET environment variable is required")
-QR_SECRET = QR_SECRET.encode()
+TOKEN_SECRET = os.getenv('TOKEN_SECRET')
+if not TOKEN_SECRET:
+    raise ValueError("TOKEN_SECRET environment variable is required")
+TOKEN_SECRET = TOKEN_SECRET.encode()
 
 SECRET_KEY = os.getenv('SECRET_KEY')
 if not SECRET_KEY:
@@ -1526,7 +1525,7 @@ def cleanup_expired_pay_password_reset_tokens():
 def generate_log_token(username, ip):
     timestamp = int(time.time())
     data = f"log|{username}|{ip}|{timestamp}"
-    signature = hmac.new(QR_SECRET, data.encode(), hashlib.sha256).hexdigest()[:16]
+    signature = hmac.new(TOKEN_SECRET, data.encode(), hashlib.sha256).hexdigest()[:16]
     combined = f"{data}|{signature}"
     token = base64.urlsafe_b64encode(combined.encode()).decode().replace('=', '')
     return token, timestamp
@@ -1540,7 +1539,7 @@ def decode_log_token(token):
         _, username, ip, timestamp_str, received_sig = parts
         timestamp = int(timestamp_str)
         data = f"log|{username}|{ip}|{timestamp_str}"
-        expected_sig = hmac.new(QR_SECRET, data.encode(), hashlib.sha256).hexdigest()[:16]
+        expected_sig = hmac.new(TOKEN_SECRET, data.encode(), hashlib.sha256).hexdigest()[:16]
         if not hmac.compare_digest(received_sig, expected_sig):
             return None, None, None, '签名验证失败'
         return username, ip, timestamp, None
@@ -2303,7 +2302,7 @@ def _attendance_ip_fingerprint(ip):
     return ip[:12]
 
 def _attendance_hmac(data_str):
-    return hmac.new(QR_SECRET, data_str.encode('utf-8'), hashlib.sha256).hexdigest()
+    return hmac.new(TOKEN_SECRET, data_str.encode('utf-8'), hashlib.sha256).hexdigest()
 
 def _attendance_body_hash(body_dict):
     body_json = json.dumps(body_dict, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
@@ -2417,259 +2416,409 @@ def _mark_network_attendance(username, ip, ua):
                 del attendance_network_lock[k]
     save_attendance_network_lock()
 
+ATTENDANCE_CYCLE_DAYS = 30
+ATTENDANCE_TOTAL_MILESTONES = (3, 7, 15, 28, 30)
+ATTENDANCE_CONSECUTIVE_MILESTONES = (4, 6, 14, 29, 30)
+ATTENDANCE_SCRATCH_MONTHLY_LIMIT = 6
+ATTENDANCE_REWARD_SALT = 'dsh-attendance-reward-v2'
+MAKEUP_CODE_TTL_MS = 3600000
+MAKEUP_MONTHLY_LIMIT = 5
+MAKEUP_PURCHASE_SOURCES = ('mall_purchase',)
+
+
+def _attendance_milestone_progress(days, offset):
+    if days < offset:
+        return None
+    cycle = (days - offset) // ATTENDANCE_CYCLE_DAYS + 1
+    milestone_day = offset + (cycle - 1) * ATTENDANCE_CYCLE_DAYS
+    return cycle, milestone_day
+
+
+def _attendance_milestone_cycle(days, offset):
+    progress = _attendance_milestone_progress(days, offset)
+    if progress is None:
+        return None
+    cycle, milestone_day = progress
+    if days - milestone_day >= ATTENDANCE_CYCLE_DAYS:
+        return None
+    return cycle
+
+
+def _attendance_scratch_awarded(user_data):
+    month = datetime.now().strftime('%Y-%m')
+    if user_data.get('attendanceScratchMonth') != month:
+        return 0
+    return int(user_data.get('attendanceScratchAwarded', 0) or 0)
+
+
+def _attendance_scratch_budget(user_data):
+    return max(0, ATTENDANCE_SCRATCH_MONTHLY_LIMIT - _attendance_scratch_awarded(user_data))
+
+
+def _record_attendance_scratch(user_data, count):
+    if count <= 0:
+        return
+    month = datetime.now().strftime('%Y-%m')
+    if user_data.get('attendanceScratchMonth') != month:
+        user_data['attendanceScratchMonth'] = month
+        user_data['attendanceScratchAwarded'] = 0
+    user_data['attendanceScratchAwarded'] = int(user_data.get('attendanceScratchAwarded', 0) or 0) + count
+
+
+ATTENDANCE_REWARD_LABELS = {
+    'premium_point_code': '高级积分卡密',
+    'premium_boost_code': '高级加成卡密',
+    'scratch_code': '刮刮乐',
+}
+
+ATTENDANCE_REWARD_GENERATORS = {
+    'premium_point_code': generate_premium_point_code,
+    'premium_boost_code': generate_premium_boost_code,
+    'scratch_code': generate_scratch_code,
+}
+
+
+def _attendance_reward_plan(username, user_data, milestone_day, cycle, tier, pending_codes=0):
+    seed_source = f'{username}|{milestone_day}|{cycle}|{tier}|{ATTENDANCE_REWARD_SALT}'
+    rng = random.Random(int(hashlib.sha256(seed_source.encode('utf-8')).hexdigest()[:16], 16))
+    bag_count = get_user_owned_code_count(username) + pending_codes
+    bag_room = max(0, 20 - bag_count)
+    scratch_budget = _attendance_scratch_budget(user_data)
+    boost_data = user_boosts.get(username) or {}
+    boost_left = int(boost_data.get('expiresAt', 0) or 0) - int(time.time())
+    boost_long_active = boost_left > 86400 * 2
+    slots = 1 + (1 if tier >= 2 else 0) + (1 if tier >= 4 else 0)
+    points_weight = 42 + min(36, max(0, bag_count - 10) * 6)
+    if scratch_budget <= 0:
+        points_weight += 16
+    if boost_long_active:
+        points_weight += 12
+    weights = [
+        ('points', points_weight),
+        ('premium_point_code', 30 + (6 if tier >= 3 else 0)),
+        ('premium_boost_code', 0 if boost_long_active else 16 + (6 if tier >= 4 else 0)),
+        ('scratch_code', 0 if scratch_budget <= 0 else 12),
+    ]
+    totals = {}
+    code_cards = 0
+    for _ in range(slots):
+        total_weight = sum(weight for _, weight in weights if weight > 0)
+        picked = 'points'
+        if total_weight > 0:
+            roll = rng.uniform(0, total_weight)
+            for reward_type, weight in weights:
+                if weight <= 0:
+                    continue
+                roll -= weight
+                if roll <= 0:
+                    picked = reward_type
+                    break
+        count = 1
+        if picked == 'premium_point_code':
+            count = 1 + (1 if tier >= 3 else 0) + (1 if tier >= 5 else 0)
+        elif picked == 'premium_boost_code':
+            count = 1 + (1 if tier >= 4 else 0)
+        if picked != 'points' and (code_cards + count > bag_room or (picked == 'scratch_code' and scratch_budget <= 0)):
+            picked = 'points'
+        if picked == 'points':
+            value = round(max(0.5, milestone_day * (0.3 + 0.12 * tier) * rng.uniform(0.7, 1.3)), 2)
+            totals['points'] = round(totals.get('points', 0) + value, 2)
+            continue
+        totals[picked] = totals.get(picked, 0) + count
+        code_cards += count
+        if picked == 'scratch_code':
+            scratch_budget -= count
+    plan = []
+    if totals.get('points', 0) > 0:
+        plan.append({'type': 'points', 'value': totals['points']})
+    for reward_type in ('premium_point_code', 'premium_boost_code', 'scratch_code'):
+        count = totals.get(reward_type, 0)
+        if count > 0:
+            plan.append({'type': reward_type, 'count': count, 'label': ATTENDANCE_REWARD_LABELS[reward_type]})
+    return plan
+
+
+def _attendance_reward_preview(username, user_data, milestone_day, cycle, tier):
+    plan = _attendance_reward_plan(username, user_data, milestone_day, cycle, tier)
+    parts = []
+    for item in plan:
+        if item['type'] == 'points':
+            parts.append(f"{item['value']}积分")
+        else:
+            parts.append(f"{item['label']}×{item['count']}")
+    return ' + '.join(parts) if parts else '积分'
+
+
+def _attendance_milestone_award(username, user_data, milestone_type, offset, cycle, pending_codes):
+    ladder = ATTENDANCE_TOTAL_MILESTONES if milestone_type == 'total' else ATTENDANCE_CONSECUTIVE_MILESTONES
+    tier = ladder.index(offset) + 1
+    milestone_day = offset + (cycle - 1) * ATTENDANCE_CYCLE_DAYS
+    plan = _attendance_reward_plan(username, user_data, milestone_day, cycle, tier, pending_codes)
+    if milestone_type == 'total':
+        current_days = int(user_data.get('attendanceTotalDays', 0) or 0)
+        prefix = f'累计签到第{current_days}天'
+    else:
+        current_days = int(user_data.get('attendanceConsecutiveDays', 0) or 0)
+        prefix = f'连续签到第{current_days}天'
+    rewards = []
+    code_items = []
+    for item in plan:
+        if item['type'] == 'points':
+            add_points_without_limit(username, item['value'])
+            rewards.append({
+                'type': 'points',
+                'value': item['value'],
+                'message': f'{prefix}达成第{cycle}周期里程碑，获得{item["value"]}积分'
+            })
+            continue
+        label = item['label']
+        count = item['count']
+        rewards.append({
+            'type': item['type'],
+            'count': count,
+            'message': f'{prefix}达成第{cycle}周期里程碑，获得{label}×{count}张（已发送至邮箱）'
+        })
+        code_items.extend([item['type']] * count)
+        if item['type'] == 'scratch_code':
+            _record_attendance_scratch(user_data, count)
+    return rewards, code_items
+
+
 def check_and_award_attendance_rewards(username):
     user_data = users.get(username)
     if not user_data:
-        return None
-    total_days = user_data.get('attendanceTotalDays', 0)
-    consecutive_days = user_data.get('attendanceConsecutiveDays', 0)
+        return []
+    for field in ('attendanceClaimedTotalCycles', 'attendanceClaimedConsecutiveCycles'):
+        if not isinstance(user_data.get(field), dict):
+            user_data[field] = {}
+    total_days = int(user_data.get('attendanceTotalDays', 0) or 0)
+    consecutive_days = int(user_data.get('attendanceConsecutiveDays', 0) or 0)
+    tracks = (
+        ('total', total_days, ATTENDANCE_TOTAL_MILESTONES, user_data['attendanceClaimedTotalCycles']),
+        ('consecutive', consecutive_days, ATTENDANCE_CONSECUTIVE_MILESTONES, user_data['attendanceClaimedConsecutiveCycles']),
+    )
     rewards = []
-    claimed_total_cycles = user_data.get('attendanceClaimedTotalCycles', {})
-    claimed_consecutive_cycles = user_data.get('attendanceClaimedConsecutiveCycles', {})
-    pending_attachments = []
-    if total_days >= 3 and total_days % 30 == 3:
-        cycle = (total_days - 3) // 30 + 1
-        cycle_key = f'total_3_cycle_{cycle}'
-        if not claimed_total_cycles.get(cycle_key):
-            add_points_without_limit(username, 1.0)
-            rewards.append({'type': 'points', 'value': 1.0, 'message': f'累计签到{total_days}天，获得1.0积分'})
-            claimed_total_cycles[cycle_key] = True
-    if total_days >= 7 and total_days % 30 == 7:
-        cycle = (total_days - 7) // 30 + 1
-        cycle_key = f'total_7_cycle_{cycle}'
-        if not claimed_total_cycles.get(cycle_key):
-            add_points_without_limit(username, 1.8)
-            rewards.append({'type': 'points', 'value': 1.8, 'message': f'累计签到{total_days}天，获得1.8积分'})
-            claimed_total_cycles[cycle_key] = True
-    if total_days >= 15 and total_days % 30 == 15:
-        cycle = (total_days - 15) // 30 + 1
-        cycle_key = f'total_15_cycle_{cycle}'
-        if not claimed_total_cycles.get(cycle_key):
-            add_points_without_limit(username, 3.0)
-            rewards.append({'type': 'points', 'value': 3.0, 'message': f'累计签到{total_days}天，获得3.0积分'})
-            claimed_total_cycles[cycle_key] = True
-    if total_days >= 28 and total_days % 30 == 28:
-        cycle = (total_days - 28) // 30 + 1
-        cycle_key = f'total_28_cycle_{cycle}'
-        if not claimed_total_cycles.get(cycle_key):
-            add_points_without_limit(username, 8.8)
-            rewards.append({'type': 'points', 'value': 8.8, 'message': f'累计签到{total_days}天，获得8.8积分'})
-            boost_code = generate_premium_boost_code()
-            pending_attachments.append({
-                'type': 'premium_boost_code',
-                'code': boost_code,
-                'title': '签到奖励-高级加成卡密',
-                'description': f'累计签到{total_days}天，获得高级加成卡密1张'
-            })
-            rewards.append({'type': 'premium_boost_code', 'code': boost_code, 'message': f'累计签到{total_days}天，获得高级加成卡密1张(已发送至邮箱)'})
-            claimed_total_cycles[cycle_key] = True
-    if total_days >= 30 and total_days % 30 == 0:
-        cycle = total_days // 30
-        cycle_key = f'total_30_cycle_{cycle}'
-        if not claimed_total_cycles.get(cycle_key):
-            add_points_without_limit(username, 8.8)
-            rewards.append({'type': 'points', 'value': 8.8, 'message': f'累计签到{total_days}天，获得8.8积分'})
-            for _ in range(cycle):
-                boost_code = generate_premium_boost_code()
-                pending_attachments.append({
-                    'type': 'premium_boost_code',
-                    'code': boost_code,
-                    'title': '签到奖励-高级加成卡密',
-                    'description': f'累计签到{total_days}天，获得高级加成卡密1张'
-                })
-                rewards.append({'type': 'premium_boost_code', 'code': boost_code, 'message': f'累计签到{total_days}天，获得高级加成卡密{cycle}张(已发送至邮箱)'})
-            claimed_total_cycles[cycle_key] = True
-    if total_days >= 59 and total_days % 30 == 29:
-        cycle = (total_days - 29) // 30 + 1
-        cycle_key = f'total_59_cycle_{cycle}'
-        if not claimed_total_cycles.get(cycle_key):
-            add_points_without_limit(username, 20.0)
-            rewards.append({'type': 'points', 'value': 20.0, 'message': f'累计签到{total_days}天，获得20.0积分'})
-            for _ in range(2):
-                boost_code = generate_premium_boost_code()
-                pending_attachments.append({
-                    'type': 'premium_boost_code',
-                    'code': boost_code,
-                    'title': '签到奖励-高级加成卡密',
-                    'description': f'累计签到{total_days}天，获得高级加成卡密1张'
-                })
-                rewards.append({'type': 'premium_boost_code', 'code': boost_code, 'message': f'累计签到{total_days}天，获得高级加成卡密2张(已发送至邮箱)'})
-            claimed_total_cycles[cycle_key] = True
-    if total_days >= 99 and total_days % 30 == 9:
-        cycle = (total_days - 9) // 30 + 1
-        cycle_key = f'total_99_cycle_{cycle}'
-        if not claimed_total_cycles.get(cycle_key):
-            add_points_without_limit(username, 38.0)
-            rewards.append({'type': 'points', 'value': 38.0, 'message': f'累计签到{total_days}天，获得38.0积分'})
-            for _ in range(3):
-                boost_code = generate_premium_boost_code()
-                pending_attachments.append({
-                    'type': 'premium_boost_code',
-                    'code': boost_code,
-                    'title': '签到奖励-高级加成卡密',
-                    'description': f'累计签到{total_days}天，获得高级加成卡密1张'
-                })
-                rewards.append({'type': 'premium_boost_code', 'code': boost_code, 'message': f'累计签到{total_days}天，获得高级加成卡密3张(已发送至邮箱)'})
-            claimed_total_cycles[cycle_key] = True
-    if consecutive_days >= 4 and consecutive_days % 30 == 4:
-        cycle = (consecutive_days - 4) // 30 + 1
-        cycle_key = f'consecutive_4_cycle_{cycle}'
-        if not claimed_consecutive_cycles.get(cycle_key):
-            premium_code = generate_premium_point_code()
-            pending_attachments.append({
-                'type': 'premium_point_code',
-                'code': premium_code,
-                'title': '签到奖励-高级积分卡密',
-                'description': f'连续签到{consecutive_days}天，获得高级积分卡密1张'
-            })
-            rewards.append({'type': 'premium_code', 'code': premium_code, 'message': f'连续签到{consecutive_days}天，获得高级积分卡密1张(已发送至邮箱)'})
-            claimed_consecutive_cycles[cycle_key] = True
-    if consecutive_days >= 6 and consecutive_days % 30 == 6:
-        cycle = (consecutive_days - 6) // 30 + 1
-        cycle_key = f'consecutive_6_cycle_{cycle}'
-        if not claimed_consecutive_cycles.get(cycle_key):
-            for _ in range(2):
-                premium_code = generate_premium_point_code()
-                pending_attachments.append({
-                    'type': 'premium_point_code',
-                    'code': premium_code,
-                    'title': '签到奖励-高级积分卡密',
-                    'description': f'连续签到{consecutive_days}天，获得高级积分卡密1张'
-                })
-                rewards.append({'type': 'premium_code', 'code': premium_code, 'message': f'连续签到{consecutive_days}天，获得高级积分卡密2张(已发送至邮箱)'})
-            claimed_consecutive_cycles[cycle_key] = True
-    if consecutive_days >= 14 and consecutive_days % 30 == 14:
-        cycle = (consecutive_days - 14) // 30 + 1
-        cycle_key = f'consecutive_14_cycle_{cycle}'
-        if not claimed_consecutive_cycles.get(cycle_key):
-            for _ in range(3):
-                premium_code = generate_premium_point_code()
-                pending_attachments.append({
-                    'type': 'premium_point_code',
-                    'code': premium_code,
-                    'title': '签到奖励-高级积分卡密',
-                    'description': f'连续签到{consecutive_days}天，获得高级积分卡密1张'
-                })
-                rewards.append({'type': 'premium_code', 'code': premium_code, 'message': f'连续签到{consecutive_days}天，获得高级积分卡密3张(已发送至邮箱)'})
-            claimed_consecutive_cycles[cycle_key] = True
-    if consecutive_days >= 29 and consecutive_days % 30 == 29:
-        cycle = (consecutive_days - 29) // 30 + 1
-        cycle_key = f'consecutive_29_cycle_{cycle}'
-        if not claimed_consecutive_cycles.get(cycle_key):
-            for _ in range(3):
-                premium_code = generate_premium_point_code()
-                pending_attachments.append({
-                    'type': 'premium_point_code',
-                    'code': premium_code,
-                    'title': '签到奖励-高级积分卡密',
-                    'description': f'连续签到{consecutive_days}天，获得高级积分卡密1张'
-                })
-                rewards.append({'type': 'premium_code', 'code': premium_code, 'message': f'连续签到{consecutive_days}天，获得高级积分卡密3张(已发送至邮箱)'})
-            for _ in range(2):
-                boost_code = generate_premium_boost_code()
-                pending_attachments.append({
-                    'type': 'premium_boost_code',
-                    'code': boost_code,
-                    'title': '签到奖励-高级加成卡密',
-                    'description': f'连续签到{consecutive_days}天，获得高级加成卡密1张'
-                })
-                rewards.append({'type': 'premium_boost_code', 'code': boost_code, 'message': f'连续签到{consecutive_days}天，获得高级加成卡密2张(已发送至邮箱)'})
-            claimed_consecutive_cycles[cycle_key] = True
-    if consecutive_days >= 30 and consecutive_days % 30 == 0:
-        cycle = consecutive_days // 30
-        cycle_key = f'consecutive_30_cycle_{cycle}'
-        if not claimed_consecutive_cycles.get(cycle_key):
-            for _ in range(3):
-                premium_code = generate_premium_point_code()
-                pending_attachments.append({
-                    'type': 'premium_point_code',
-                    'code': premium_code,
-                    'title': '签到奖励-高级积分卡密',
-                    'description': f'连续签到{consecutive_days}天，获得高级积分卡密1张'
-                })
-                rewards.append({'type': 'premium_code', 'code': premium_code, 'message': f'连续签到{consecutive_days}天，获得高级积分卡密3张(已发送至邮箱)'})
-            for _ in range(2):
-                boost_code = generate_premium_boost_code()
-                pending_attachments.append({
-                    'type': 'premium_boost_code',
-                    'code': boost_code,
-                    'title': '签到奖励-高级加成卡密',
-                    'description': f'连续签到{consecutive_days}天，获得高级加成卡密1张'
-                })
-                rewards.append({'type': 'premium_boost_code', 'code': boost_code, 'message': f'连续签到{consecutive_days}天，获得高级加成卡密2张(已发送至邮箱)'})
-            claimed_consecutive_cycles[cycle_key] = True
-    if pending_attachments:
-        if len(pending_attachments) == 1:
-            att = pending_attachments[0]
-            mail_attachment_id = f"mail_{int(time.time()*1000)}_{random.randint(1000,9999)}"
-            mail_attachments[mail_attachment_id] = {
-                'id': mail_attachment_id,
-                'username': username,
-                'type': att['type'],
-                'code': att['code'],
-                'codes': [att['code']],
-                'used': False,
-                'created_at': int(time.time() * 1000),
-                'expires_at': int(time.time() * 1000) + 28800000,
-                'title': att['title'],
-                'description': att['description'],
-                'claimed': False,
-                'claimed_at': 0,
-                'source': 'attendance_reward',
-                'quantity': 1,
-                'is_batch': False
-            }
-            save_mail_attachments()
+    code_items = []
+    for milestone_type, days, ladder, claimed in tracks:
+        checkpoint_key = f'attendanceRewardCheckpoint{milestone_type.capitalize()}'
+        raw_checkpoint = user_data.get(checkpoint_key)
+        if isinstance(raw_checkpoint, int):
+            lower_bound = min(raw_checkpoint, days)
         else:
-            codes_by_type = {}
-            for att in pending_attachments:
-                att_type = att['type']
-                if att_type not in codes_by_type:
-                    codes_by_type[att_type] = []
-                codes_by_type[att_type].append(att['code'])
-            type_names = {
-                'premium_boost_code': '高级加成卡密',
-                'premium_point_code': '高级积分卡密',
-                'point_code': '普通积分卡密',
-                'special_point_code': '特殊积分卡密',
-                'makeup_code': '补签卡',
-                'gamblers_code': '赌神积分卡密',
-                'scratch_code': '刮刮乐'
-            }
-            all_codes = []
-            desc_lines = []
-            for att_type, codes in codes_by_type.items():
-                type_name = type_names.get(att_type, att_type)
-                all_codes.extend(codes)
-                desc_lines.append(f'{type_name} x{len(codes)}')
-                for code in codes:
-                    desc_lines.append(f'  {code}')
-            first_att = pending_attachments[0]
-            mail_attachment_id = f"mail_{int(time.time()*1000)}_{random.randint(1000,9999)}"
-            mail_attachments[mail_attachment_id] = {
-                'id': mail_attachment_id,
+            lower_bound = days - 1
+        for offset in ladder:
+            cycle = 1
+            while True:
+                milestone_day = offset + (cycle - 1) * ATTENDANCE_CYCLE_DAYS
+                if milestone_day > days:
+                    break
+                claim_key = f'{milestone_type}_{offset}_cycle_{cycle}'
+                if milestone_day > lower_bound and not claimed.get(claim_key):
+                    milestone_rewards, milestone_codes = _attendance_milestone_award(
+                        username, user_data, milestone_type, offset, cycle, len(code_items)
+                    )
+                    rewards.extend(milestone_rewards)
+                    code_items.extend(milestone_codes)
+                    claimed[claim_key] = True
+                cycle += 1
+        user_data[checkpoint_key] = days
+    if code_items:
+        generated = []
+        for reward_type in code_items:
+            generator = ATTENDANCE_REWARD_GENERATORS.get(reward_type)
+            if not generator:
+                continue
+            generated.append((generator(), reward_type))
+        if generated:
+            now_ms = int(time.time() * 1000)
+            type_names = sorted({reward_type for _, reward_type in generated})
+            attachment_id = f"mail_{now_ms}_{random.randint(1000,9999)}"
+            mail_attachments[attachment_id] = {
+                'id': attachment_id,
                 'username': username,
-                'type': 'combined_reward',
-                'codes': all_codes,
-                'code': all_codes[0] if all_codes else '',
+                'type': type_names[0] if len(type_names) == 1 else 'combined_reward',
+                'code': generated[0][0],
+                'codes': [code for code, _ in generated],
+                'code_type_map': {code: reward_type for code, reward_type in generated},
                 'used': False,
-                'created_at': int(time.time() * 1000),
-                'expires_at': int(time.time() * 1000) + 28800000,
-                'title': f'签到奖励合集 ({len(pending_attachments)}项)',
-                'description': f'签到获得以下奖励:\n\n' + '\n'.join(desc_lines),
+                'created_at': now_ms,
+                'expires_at': now_ms + 86400000,
+                'title': '签到里程碑奖励',
+                'description': '签到里程碑卡密奖励，请及时领取并在有效期内使用',
                 'claimed': False,
                 'claimed_at': 0,
                 'source': 'attendance_reward',
-                'quantity': len(pending_attachments),
-                'is_batch': True,
-                'combined_types': list(codes_by_type.keys())
+                'quantity': len(generated),
+                'is_batch': len(generated) > 1
             }
+            if len(type_names) > 1:
+                mail_attachments[attachment_id]['combined_types'] = type_names
             save_mail_attachments()
-    if rewards:
-        user_data['attendanceClaimedTotalCycles'] = claimed_total_cycles
-        user_data['attendanceClaimedConsecutiveCycles'] = claimed_consecutive_cycles
-        save_users()
-    return rewards if rewards else None
+    save_users()
+    return rewards
+
+
+def _attendance_signed_dates(user_data):
+    dates = set()
+    raw = user_data.get('attendanceHistory', [])
+    if isinstance(raw, list):
+        for value in raw:
+            if not isinstance(value, str) or not value:
+                continue
+            try:
+                dates.add(datetime.strptime(value, '%Y-%m-%d').date())
+            except Exception:
+                continue
+    total_days = int(user_data.get('attendanceTotalDays', 0) or 0)
+    if not dates and total_days > 0 and user_data.get('lastAttendanceDate'):
+        try:
+            last_dt = datetime.strptime(user_data['lastAttendanceDate'], '%Y-%m-%d').date()
+            for offset in range(min(total_days, 400)):
+                dates.add(last_dt - timedelta(days=offset))
+        except Exception:
+            pass
+    return dates
+
+
+def _attendance_missed_dates(user_data, limit=60):
+    today = datetime.now().date()
+    signed = _attendance_signed_dates(user_data)
+    if not signed:
+        return []
+    first_dt = min(signed)
+    raw_first = user_data.get('firstAttendanceDate', '')
+    if raw_first:
+        try:
+            first_dt = max(first_dt, datetime.strptime(raw_first, '%Y-%m-%d').date())
+        except Exception:
+            pass
+    start = max(first_dt, today - timedelta(days=limit))
+    end = today - timedelta(days=1)
+    missed = []
+    cursor = start
+    while cursor <= end:
+        if cursor not in signed:
+            missed.append(cursor)
+        cursor += timedelta(days=1)
+    return missed
+
+
+def _simulate_makeup_backfill(user_data, target_date):
+    signed = _attendance_signed_dates(user_data)
+    signed.add(target_date)
+    ordered = sorted(signed)
+    streak = 1
+    for index in range(1, len(ordered)):
+        if (ordered[index] - ordered[index - 1]).days == 1:
+            streak += 1
+        else:
+            streak = 1
+    total_days = int(user_data.get('attendanceTotalDays', 0) or 0)
+    new_total = max(total_days + 1, len(ordered))
+    return ordered, new_total, min(streak, new_total)
+
+
+def _apply_makeup_backfill(user_data, target_date):
+    ordered, new_total, new_consecutive = _simulate_makeup_backfill(user_data, target_date)
+    user_data['attendanceHistory'] = [item.strftime('%Y-%m-%d') for item in ordered][-1000:]
+    target_text = target_date.strftime('%Y-%m-%d')
+    makeup_dates = user_data.get('attendanceMakeupDates')
+    if not isinstance(makeup_dates, list):
+        makeup_dates = []
+    if target_text not in makeup_dates:
+        makeup_dates.append(target_text)
+    user_data['attendanceMakeupDates'] = makeup_dates[-1000:]
+    user_data['attendanceTotalDays'] = new_total
+    user_data['attendanceConsecutiveDays'] = new_consecutive
+    user_data['lastAttendanceDate'] = ordered[-1].strftime('%Y-%m-%d')
+    user_data['lastAttendanceTimestamp'] = int(time.time())
+    if not user_data.get('firstAttendanceDate'):
+        user_data['firstAttendanceDate'] = ordered[0].strftime('%Y-%m-%d')
+    return new_total, new_consecutive
+
+
+def _best_makeup_date(user_data, missed_dates):
+    best_date = None
+    best_consecutive = -1
+    for missed in missed_dates:
+        _, _, consecutive_after = _simulate_makeup_backfill(user_data, missed)
+        if consecutive_after >= best_consecutive:
+            best_consecutive = consecutive_after
+            best_date = missed
+    return best_date
+
+
+def _makeup_purchase_active_count(username):
+    now_ms = int(time.time() * 1000)
+    count = 0
+    for data in makeup_codes.values():
+        if data.get('username') != username:
+            continue
+        if data.get('used') or data.get('recycled'):
+            continue
+        if data.get('source') not in MAKEUP_PURCHASE_SOURCES:
+            continue
+        if now_ms - int(data.get('createdAt', 0) or 0) >= MAKEUP_CODE_TTL_MS:
+            continue
+        count += 1
+    for attachment in mail_attachments.values():
+        if attachment.get('username') != username:
+            continue
+        if attachment.get('claimed') or attachment.get('type') != 'makeup_code':
+            continue
+        if attachment.get('source') not in MAKEUP_PURCHASE_SOURCES:
+            continue
+        if now_ms - int(attachment.get('created_at', 0) or 0) >= MAKEUP_CODE_TTL_MS:
+            continue
+        count += int(attachment.get('quantity', 1) or 1)
+    return count
+
+
+def _makeup_month_state(user_data):
+    current_month = datetime.now().strftime('%Y-%m')
+    state = user_data.get('makeupMonthly')
+    if not isinstance(state, dict) or state.get('month') != current_month:
+        state = {'month': current_month, 'purchases': 0, 'uses': 0}
+        user_data['makeupMonthly'] = state
+    return state
+
+
+def _makeup_remaining_purchases(username, user_data=None):
+    if user_data is None:
+        user_data = users.get(username, {})
+    state = _makeup_month_state(user_data)
+    return max(0, MAKEUP_MONTHLY_LIMIT - int(state.get('purchases', 0) or 0))
+
+
+def _makeup_remaining_uses(user_data):
+    state = _makeup_month_state(user_data)
+    return max(0, MAKEUP_MONTHLY_LIMIT - int(state.get('uses', 0) or 0))
+
+def _restore_makeup_purchases(username, quantity, created_at_ms):
+    try:
+        quantity = int(quantity)
+    except (TypeError, ValueError):
+        return 0
+    if quantity <= 0:
+        return 0
+    try:
+        created = datetime.fromtimestamp(int(created_at_ms) / 1000)
+    except (TypeError, ValueError, OSError):
+        created = datetime.now()
+    if created.strftime('%Y-%m') != datetime.now().strftime('%Y-%m'):
+        return 0
+    user_data = users.get(username)
+    if not user_data:
+        return 0
+    state = _makeup_month_state(user_data)
+    current = int(state.get('purchases', 0) or 0)
+    restored = min(current, quantity)
+    if restored <= 0:
+        return 0
+    state['purchases'] = current - restored
+    save_users()
+    return restored
+
 
 def migrate_first_attendance_date():
     modified = False
@@ -3054,9 +3203,17 @@ def cleanup_inactive_users():
 def cleanup_expired_mail_attachments():
     current_time = int(time.time() * 1000)
     attachments_to_remove = []
-    for aid, attachment in mail_attachments.items():
+    for aid, attachment in list(mail_attachments.items()):
         expires_at = attachment.get('expires_at', 0)
         if expires_at > 0 and current_time > expires_at:
+            if (not attachment.get('claimed', False)
+                    and attachment.get('type') == 'makeup_code'
+                    and attachment.get('source') in MAKEUP_PURCHASE_SOURCES):
+                _restore_makeup_purchases(
+                    attachment.get('username'),
+                    attachment.get('quantity', 1),
+                    attachment.get('created_at', 0)
+                )
             attachments_to_remove.append(aid)
         elif attachment.get('claimed', False):
             attachments_to_remove.append(aid)
@@ -3644,7 +3801,13 @@ def cleanup_all_expired_data():
             makeup_codes_to_remove.append(code)
         elif data.get('recycled', False):
             makeup_codes_to_remove.append(code)
-        elif (current_time - data.get('createdAt', 0)) > 3600000:
+        elif (current_time - data.get('createdAt', 0)) > MAKEUP_CODE_TTL_MS:
+            if data.get('source') in MAKEUP_PURCHASE_SOURCES:
+                _restore_makeup_purchases(
+                    data.get('username'),
+                    1,
+                    data.get('createdAt', 0)
+                )
             makeup_codes_to_remove.append(code)
     for code in makeup_codes_to_remove:
         del makeup_codes[code]
@@ -4501,13 +4664,25 @@ def _do_refund(username, order_id, refund_points, refund_amount, reason):
             raise ValueError('订单不属于当前用户')
         product_type = order.get('product_type', '')
         delivered_codes = order.get('delivered_codes', [])
+        makeup_restore_quantity = 0
+        if product_type == 'makeup':
+            if not order.get('delivered', False):
+                makeup_restore_quantity = int(order.get('quantity', 1) or 1)
+            else:
+                for code in delivered_codes:
+                    code_data = makeup_codes.get(code)
+                    # 补签卡发放时不一定写入 makeup_codes；无记录按未使用处理
+                    if code_data is None:
+                        makeup_restore_quantity += 1
+                    elif not code_data.get('used', False) and not code_data.get('recycled', False):
+                        makeup_restore_quantity += 1
         mail_to_remove = []
         for aid, attachment in mail_attachments.items():
             if attachment.get('username') != username:
                 continue
             if attachment.get('order_id') == order_id:
                 mail_to_remove.append(aid)
-            elif attachment.get('source') in ('mall_purchase', 'daifu_purchase'):
+            elif attachment.get('source') in ('mall_purchase',):
                 code = attachment.get('code', '')
                 if code and code in delivered_codes:
                     mail_to_remove.append(aid)
@@ -4563,6 +4738,8 @@ def _do_refund(username, order_id, refund_points, refund_amount, reason):
         order['refund_points'] = refund_points
         order['refund_reason'] = reason
         save_orders()
+        if makeup_restore_quantity > 0:
+            _restore_makeup_purchases(username, makeup_restore_quantity, order.get('created_at', 0))
         return {
             'refund_points': refund_points,
             'refund_amount': refund_amount,
@@ -4719,7 +4896,7 @@ def _refund_init_gateway(username, card_key):
 def generate_refund_token(order_id, ticket_id):
     timestamp = int(time.time())
     data = f"refund|{order_id}|{ticket_id}|{timestamp}"
-    signature = hmac.new(QR_SECRET, data.encode(), hashlib.sha256).hexdigest()[:16]
+    signature = hmac.new(TOKEN_SECRET, data.encode(), hashlib.sha256).hexdigest()[:16]
     combined = f"{data}|{signature}"
     token = base64.urlsafe_b64encode(combined.encode()).decode().replace('=', '')
     return token, timestamp
@@ -4733,7 +4910,7 @@ def decode_refund_token(token):
         _, order_id, ticket_id, timestamp_str, received_sig = parts
         timestamp = int(timestamp_str)
         data = f"refund|{order_id}|{ticket_id}|{timestamp_str}"
-        expected_sig = hmac.new(QR_SECRET, data.encode(), hashlib.sha256).hexdigest()[:16]
+        expected_sig = hmac.new(TOKEN_SECRET, data.encode(), hashlib.sha256).hexdigest()[:16]
         if not hmac.compare_digest(received_sig, expected_sig):
             return None, None, None, '签名验证失败'
         return order_id, ticket_id, timestamp, None
@@ -5098,7 +5275,6 @@ def auto_grant_coupons():
         if current_time - last_grant_check < 600000:
             continue
         user_data['last_coupon_grant_check'] = current_time
-        makeup_used_count = user_data.get('makeup_code_used_count', 0)
         rand_val = random.random()
         if rand_val < 0.04:
             coupon_type = 'unconditional'
@@ -5766,32 +5942,6 @@ def force_recalculate_first_attendance_date():
     if modified:
         save_users()
 
-def generate_qr_token(order_id, product_number):
-    timestamp = int(time.time())
-    data = f"{order_id}|{product_number}|{timestamp}"
-    signature = hmac.new(QR_SECRET, data.encode(), hashlib.sha256).hexdigest()[:16]
-    combined = f"{data}|{signature}"
-    token = base64.urlsafe_b64encode(combined.encode()).decode().replace('=', '')
-    return token, timestamp
-
-def decode_qr_token(token):
-    try:
-        decoded = base64.urlsafe_b64decode(token + '=' * (4 - len(token) % 4)).decode()
-        parts = decoded.split('|')
-        if len(parts) != 4:
-            return None, None, None, '格式错误'
-        order_id = parts[0]
-        product_number = parts[1]
-        timestamp = int(parts[2])
-        received_signature = parts[3]
-        data = f"{order_id}|{product_number}|{timestamp}"
-        expected_signature = hmac.new(QR_SECRET, data.encode(), hashlib.sha256).hexdigest()[:16]
-        if not hmac.compare_digest(received_signature, expected_signature):
-            return None, None, None, '签名验证失败'
-        return order_id, product_number, timestamp, None
-    except Exception as e:
-        return None, None, None, str(e)
-
 def get_card_usage_status(code, product_type):
     code_type_map = {
         'point': point_codes,
@@ -5893,10 +6043,10 @@ def perform_refund_risk_check(username, refund_points):
     if total_points < 50:
         risk_score += 10
         risk_details.append({'text': '总积分低于50', 'score': 10})
-    makeup_used_count = user_data.get('makeup_code_used_count', 0)
-    if makeup_used_count >= 3:
+    makeup_monthly_uses = int(_makeup_month_state(user_data).get('uses', 0) or 0)
+    if makeup_monthly_uses >= MAKEUP_MONTHLY_LIMIT:
         risk_score += 5
-        risk_details.append({'text': '补签卡已使用完3次', 'score': 5})
+        risk_details.append({'text': '补签卡本月已使用完5次', 'score': 5})
     gamblers_purchase_count = user_data.get('gamblers_code_purchase_count', 0)
     if gamblers_purchase_count >= 3:
         risk_score += 5
@@ -7004,6 +7154,31 @@ def has_pending_scratch_order(username):
             return True
     return False
 
+def _pending_order_quantity(username, product_type, today=None, month=None):
+    total = 0
+    now_ms = int(time.time() * 1000)
+    for order in orders.values():
+        if order.get('username') != username or order.get('product_type') != product_type:
+            continue
+        if order.get('status') not in ('pending', 'paid') or order.get('delivered'):
+            continue
+        created_at = order.get('created_at', 0)
+        if order.get('status') == 'pending' and now_ms - created_at > 300000:
+            continue
+        try:
+            created = datetime.fromtimestamp(created_at / 1000)
+        except (ValueError, OSError):
+            continue
+        if today and created.strftime('%Y-%m-%d') != today:
+            continue
+        if month and created.strftime('%Y-%m') != month:
+            continue
+        try:
+            total += int(order.get('quantity', 1) or 1)
+        except (TypeError, ValueError):
+            total += 1
+    return total
+
 @app.route('/api/order/create-batch', methods=['POST'])
 @csrf_protect
 @limiter.limit(RATE_LIMITS['order_create'])
@@ -7019,7 +7194,6 @@ def create_batch_order():
         quantity = int(data.get('quantity', 1))
     except (TypeError, ValueError):
         return jsonify({'error': '购买数量无效'}), 400
-    is_daifu = data.get('is_daifu', False)
     if quantity < 1 or quantity > 5:
         return jsonify({'error': '购买数量必须在1-5之间'}), 400
     product_map = {
@@ -7042,11 +7216,13 @@ def create_batch_order():
     total_original = round(original_price * quantity, 2)
     if product_type == 'makeup':
         user_data = users.get(username, {})
-        makeup_used_count = user_data.get('makeup_code_used_count', 0)
-        if makeup_used_count >= 3:
-            return jsonify({'error': '补签卡永久限购3次，您已使用完所有次数'}), 400
-        if quantity > (3 - makeup_used_count):
-            return jsonify({'error': f'补签卡剩余购买次数为{3 - makeup_used_count}次'}), 400
+        remaining = _makeup_remaining_purchases(username, user_data)
+        month_key = datetime.now().strftime('%Y-%m')
+        remaining -= _pending_order_quantity(username, 'makeup', month=month_key)
+        if remaining <= 0:
+            return jsonify({'error': '补签卡每月限购5次，本月购买次数已用完'}), 400
+        if quantity > remaining:
+            return jsonify({'error': f'补签卡本月剩余购买次数为{remaining}次'}), 400
     if product_type == 'gamblers':
         user_data = users.get(username, {})
         today = datetime.now().strftime('%Y-%m-%d')
@@ -7057,7 +7233,7 @@ def create_batch_order():
             user_data['gamblers_code_purchase_count'] = 0
             user_data['last_gamblers_purchase_date'] = today
             save_users()
-        if purchase_count + quantity > 3:
+        if purchase_count + _pending_order_quantity(username, 'gamblers', today=today) + quantity > 3:
             return jsonify({'error': f'赌神卡单日限购3次，今日已购买{purchase_count}次'}), 400
     if product_type == 'box':
         user_data = users.get(username, {})
@@ -7069,7 +7245,7 @@ def create_batch_order():
             user_data['box_code_purchase_count'] = 0
             user_data['last_box_purchase_date'] = today
             save_users()
-        if purchase_count + quantity > 5:
+        if purchase_count + _pending_order_quantity(username, 'box', today=today) + quantity > 5:
             return jsonify({'error': f'盲盒卡单日限购5次，今日已购买{purchase_count}次'}), 400
     if product_type == 'scratch':
         user_data = users.get(username, {})
@@ -7087,12 +7263,10 @@ def create_batch_order():
             return jsonify({'error': '刮刮乐单日限购1次，今日已购买'}), 400
         if has_pending_scratch_order(username):
             return jsonify({'error': '您有未完成的刮刮乐订单，请先支付或等待订单关闭'}), 400
-        if is_daifu:
-            return jsonify({'error': '刮刮乐不支持代付'}), 400
     can_add, msg = check_user_code_limit(username)
     if not can_add:
         return jsonify({'error': msg}), 400
-    if get_user_owned_code_count(username) + quantity > 20 and not is_daifu:
+    if get_user_owned_code_count(username) + quantity > 20:
         return jsonify({'error': f'购买{quantity}张卡密后背包将超出上限(20/20)，请先使用或回收部分卡密'}), 400
     payment_method = 'points'
     order_price = total_points_price
@@ -7103,24 +7277,8 @@ def create_batch_order():
         payment_method,
         product_id,
         product_type,
-        quantity,
-        is_daifu
+        quantity
     )
-    if is_daifu:
-        product_number = get_product_number(product_type)
-        token, _ = generate_qr_token(order_id, product_number)
-        qr_url = f'/qr/{token}'
-        base_url = request.host_url.rstrip('/')
-        full_qr_url = base_url + qr_url
-        return jsonify({
-            'success': True,
-            'order_id': order_id,
-            'is_daifu': True,
-            'qr_url': qr_url,
-            'full_qr_url': full_qr_url,
-            'message': '代付订单已创建，请让朋友扫码支付',
-            'redirect_url': qr_url
-        })
     return jsonify({
         'success': True,
         'order_id': order_id,
@@ -7134,7 +7292,7 @@ def create_batch_order():
         'responseTime': int((time.time() * 1000) % 1000)
     })
 
-def create_order(username, product_name, product_price, payment_method, product_id=None, product_type=None, quantity=1, is_daifu=False):
+def create_order(username, product_name, product_price, payment_method, product_id=None, product_type=None, quantity=1):
     order_id = generate_order_id(product_type)
     anti_fake_code = generate_anti_fake_code()
     product_number = get_product_number(product_type)
@@ -7142,79 +7300,10 @@ def create_order(username, product_name, product_price, payment_method, product_
     price_info = get_price_info(product_price, username)
     effective_points = get_user_effective_points(username)
     multiplier = get_price_multiplier(username)
-    if is_daifu:
-        orders[order_id] = {
-            'order_id': order_id,
-            'username': username,
-            'owner': username,
-            'payer': None,
-            'product_name': product_name,
-            'product_price': product_price,
-            'product_id': product_id,
-            'product_type': product_type,
-            'product_number': product_number,
-            'payment_method': payment_method,
-            'status': 'pending',
-            'created_at': int(time.time() * 1000),
-            'paid_at': 0,
-            'anti_fake_code': anti_fake_code,
-            'quantity': quantity,
-            'original_price': price_info['original_price'],
-            'applied_coupon_discount': 0,
-            'used_coupon_ids': [],
-            'points_price': points_price,
-            'expires_in': 300000,
-            'order_type': 'mall',
-            'is_daifu': True,
-            'daifu_status': 'waiting_pay',
-            'price_multiplier': multiplier,
-            'effective_points': effective_points,
-            'discount_amount': price_info['discount_amount'],
-            'discount_type': price_info['discount_type']
-        }
-    else:
-        orders[order_id] = {
-            'order_id': order_id,
-            'username': username,
-            'owner': username,
-            'payer': username,
-            'product_name': product_name,
-            'product_price': product_price,
-            'product_id': product_id,
-            'product_type': product_type,
-            'product_number': product_number,
-            'payment_method': payment_method,
-            'status': 'pending',
-            'created_at': int(time.time() * 1000),
-            'paid_at': 0,
-            'anti_fake_code': anti_fake_code,
-            'quantity': quantity,
-            'original_price': price_info['original_price'],
-            'applied_coupon_discount': 0,
-            'used_coupon_ids': [],
-            'points_price': points_price,
-            'expires_in': 300000,
-            'order_type': 'mall',
-            'is_daifu': False,
-            'daifu_status': None,
-            'price_multiplier': multiplier,
-            'effective_points': effective_points,
-            'discount_amount': price_info['discount_amount'],
-            'discount_type': price_info['discount_type']
-        }
-    save_orders()
-    return order_id
-
-def create_order_with_price(username, product_name, product_price, payment_method, product_id=None, product_type=None, points_price=None, original_price=None):
-    order_id = generate_order_id(product_type)
-    anti_fake_code = generate_anti_fake_code()
-    product_number = get_product_number(product_type)
-    price_info = get_price_info(product_price, username)
-    effective_points = get_user_effective_points(username)
-    multiplier = get_price_multiplier(username)
     orders[order_id] = {
         'order_id': order_id,
         'username': username,
+        'owner': username,
         'product_name': product_name,
         'product_price': product_price,
         'product_id': product_id,
@@ -7225,11 +7314,11 @@ def create_order_with_price(username, product_name, product_price, payment_metho
         'created_at': int(time.time() * 1000),
         'paid_at': 0,
         'anti_fake_code': anti_fake_code,
-        'quantity': 1,
+        'quantity': quantity,
         'original_price': price_info['original_price'],
         'applied_coupon_discount': 0,
         'used_coupon_ids': [],
-        'points_price': points_price or product_price,
+        'points_price': points_price,
         'expires_in': 300000,
         'price_multiplier': multiplier,
         'effective_points': effective_points,
@@ -7306,8 +7395,7 @@ def deliver_order(order_id):
     product_info = product_type_map[product_type]
     if product_type == 'makeup':
         user_data = users.get(username, {})
-        makeup_used_count = user_data.get('makeup_code_used_count', 0)
-        if makeup_used_count + quantity > 3:
+        if quantity > _makeup_remaining_purchases(username, user_data):
             return False
     if product_type == 'gamblers':
         user_data = users.get(username, {})
@@ -7365,7 +7453,7 @@ def deliver_order(order_id):
             'codes': generated_codes,
             'used': False,
             'created_at': int(time.time() * 1000),
-            'expires_at': int(time.time() * 1000) + 28800000,
+            'expires_at': int(time.time() * 1000) + (MAKEUP_CODE_TTL_MS if product_type == 'makeup' else 28800000),
             'title': f'商城购买-{product_info["title"]}',
             'description': f'商城购买获得{product_info["title"]}1张',
             'claimed': False,
@@ -7386,7 +7474,7 @@ def deliver_order(order_id):
             'code': generated_codes[0],
             'used': False,
             'created_at': int(time.time() * 1000),
-            'expires_at': int(time.time() * 1000) + 28800000,
+            'expires_at': int(time.time() * 1000) + (MAKEUP_CODE_TTL_MS if product_type == 'makeup' else 28800000),
             'title': f'商城购买-{product_info["title"]} x{quantity}',
             'description': f'商城批量购买获得{product_info["title"]} {quantity}张\n\n卡密列表:\n{codes_str}',
             'claimed': False,
@@ -7396,99 +7484,15 @@ def deliver_order(order_id):
             'is_batch': True
         }
         save_mail_attachments()
-    order['delivered'] = True
-    order['delivered_code'] = generated_codes[0] if len(generated_codes) == 1 else generated_codes
-    order['delivered_codes'] = generated_codes
-    order['delivered_quantity'] = len(generated_codes)
-    order['mail_attachment_id'] = mail_attachment_id
-    save_orders()
-    return True
-
-def deliver_order_to_user(order_id, target_username):
-    order = orders.get(order_id)
-    if not order or order.get('status') != 'paid':
-        return False
-    product_type = order.get('product_type')
-    quantity = order.get('quantity', 1)
-    if not target_username or target_username not in users:
-        return False
-    product_type_map = {
-        'point': {'type': 'point_code', 'generate': generate_point_code, 'title': '普通积分卡密'},
-        'premium_point': {'type': 'premium_point_code', 'generate': generate_premium_point_code, 'title': '高级积分卡密'},
-        'special_point': {'type': 'special_point_code', 'generate': generate_special_point_code, 'title': '特殊积分卡密'},
-        'makeup': {'type': 'makeup_code', 'generate': generate_makeup_code, 'title': '补签卡'},
-        'gamblers': {'type': 'gamblers_code', 'generate': generate_gamblers_code, 'title': '赌神积分卡密'},
-        'box': {'type': 'box_code', 'generate': generate_box_code, 'title': '盲盒卡'},
-        'premium_boost': {'type': 'premium_boost_code', 'generate': generate_premium_boost_code, 'title': '高级加成卡'},
-        'scratch': {'type': 'scratch_code', 'generate': generate_scratch_code, 'title': '刮刮乐'}
-    }
-    if product_type not in product_type_map:
-        return False
-    product_info = product_type_map[product_type]
-    if product_type == 'scratch':
-        target_user = users.get(target_username, {})
-        today = datetime.now().strftime('%Y-%m-%d')
-        last_purchase_date = target_user.get('last_scratch_purchase_date', '')
-        purchase_count = target_user.get('scratch_code_purchase_count', 0)
-        if last_purchase_date != today:
-            purchase_count = 0
-        if purchase_count + quantity > 1:
-            return False
-        target_user['scratch_code_purchase_count'] = purchase_count + quantity
-        target_user['last_scratch_purchase_date'] = today
+    if product_type == 'makeup' and not order.get('delivered'):
+        makeup_user = users.get(username, {})
+        makeup_state = _makeup_month_state(makeup_user)
+        makeup_state['purchases'] = int(makeup_state.get('purchases', 0) or 0) + quantity
         save_users()
-    generated_codes = []
-    for _ in range(quantity):
-        code = product_info['generate']()
-        generated_codes.append(code)
-    if quantity == 1:
-        mail_attachment_id = f"mail_{int(time.time()*1000)}_{random.randint(1000,9999)}"
-        mail_attachments[mail_attachment_id] = {
-            'id': mail_attachment_id,
-            'username': target_username,
-            'type': product_info['type'],
-            'code': generated_codes[0],
-            'codes': generated_codes,
-            'used': False,
-            'created_at': int(time.time() * 1000),
-            'expires_at': int(time.time() * 1000) + 28800000,
-            'title': f'代付购买-{product_info["title"]}',
-            'description': f'朋友代付购买获得{product_info["title"]}1张',
-            'claimed': False,
-            'claimed_at': 0,
-            'source': 'daifu_purchase',
-            'quantity': 1,
-            'is_batch': False,
-            'daifu_payer': order.get('payer', '未知')
-        }
-        save_mail_attachments()
-    else:
-        codes_str = '\n'.join(generated_codes)
-        mail_attachment_id = f"mail_{int(time.time()*1000)}_{random.randint(1000,9999)}"
-        mail_attachments[mail_attachment_id] = {
-            'id': mail_attachment_id,
-            'username': target_username,
-            'type': product_info['type'],
-            'codes': generated_codes,
-            'code': generated_codes[0],
-            'used': False,
-            'created_at': int(time.time() * 1000),
-            'expires_at': int(time.time() * 1000) + 28800000,
-            'title': f'代付购买-{product_info["title"]} x{quantity}',
-            'description': f'朋友代付购买获得{product_info["title"]} {quantity}张\n\n卡密列表:\n{codes_str}',
-            'claimed': False,
-            'claimed_at': 0,
-            'source': 'daifu_purchase',
-            'quantity': quantity,
-            'is_batch': True,
-            'daifu_payer': order.get('payer', '未知')
-        }
-        save_mail_attachments()
     order['delivered'] = True
     order['delivered_code'] = generated_codes[0] if len(generated_codes) == 1 else generated_codes
     order['delivered_codes'] = generated_codes
     order['delivered_quantity'] = len(generated_codes)
-    order['delivered_to'] = target_username
     order['mail_attachment_id'] = mail_attachment_id
     save_orders()
     return True
@@ -7517,43 +7521,6 @@ def set_pay_password(username, new_password):
 def generate_anti_fake_code():
     return str(random.randint(100000, 999999))
 
-@app.route('/api/order/create', methods=['POST'])
-@limiter.limit(RATE_LIMITS['order_create'])
-@csrf_protect
-@login_required
-@identity_required
-def create_order_api():
-    data = request.get_json()
-    username = session['user']['username']
-    product_name = data.get('product_name', '')
-    product_price = data.get('product_price', 0)
-    payment_method = 'points'
-    product_id = data.get('product_id', '')
-    product_type = data.get('product_type', '')
-    if not product_name or product_price <= 0:
-        return jsonify({'error': '商品信息不完整'}), 400
-    if payment_method != 'points':
-        return jsonify({'error': '不支持的支付方式'}), 400
-    if not check_user_code_limit(username)[0]:
-        return jsonify({'error': '背包卡密已达上限(20/20)，请先使用或回收部分卡密'}), 400
-    final_price = get_final_price(product_price, username)
-    order_id = create_order_with_price(
-        username,
-        product_name,
-        final_price,
-        payment_method,
-        product_id,
-        product_type,
-        points_price=final_price,
-        original_price=product_price
-    )
-    return jsonify({
-        'success': True,
-        'order_id': order_id,
-        'payment_method': payment_method,
-        'redirect_url': f'/pay/{order_id}'
-    })
-
 @app.route('/api/order/<order_id>', methods=['GET'])
 @login_required
 def get_order_api(order_id):
@@ -7562,14 +7529,8 @@ def get_order_api(order_id):
     order = get_order(order_id)
     if not order:
         return jsonify({'error': '订单不存在'}), 400
-    is_daifu = order.get('is_daifu', False)
-    if is_daifu:
-        if order.get('daifu_status') == 'paid':
-            if order.get('username') != username and order.get('owner') != username:
-                return jsonify({'error': '此代付订单已被支付，无权查看'}), 403
-    else:
-        if order.get('username') != username:
-            return jsonify({'error': '无权查看此订单'}), 403
+    if order.get('username') != username:
+        return jsonify({'error': '无权查看此订单'}), 403
     is_gateway = order.get('order_type') == 'gateway'
     user_data = users.get(username, {})
     main_points = user_data.get('totalPoints', 0)
@@ -7838,7 +7799,7 @@ def generate_captcha():
 @identity_required
 def pay_order_api(order_id):
     username = session['user']['username']
-    data = request.get_json()
+    data = request.get_json() or {}
     pay_password = data.get('pay_password', '')
     coupon_ids = data.get('coupon_ids', [])
     captcha_id = data.get('captcha_id', '')
@@ -7847,6 +7808,8 @@ def pay_order_api(order_id):
         return jsonify({'error': '请输入支付密码'}), 400
     if not captcha_id or not captcha_code:
         return jsonify({'error': '请完成图形验证码验证'}), 400
+    if coupon_ids is not None and (not isinstance(coupon_ids, list) or len(coupon_ids) > 20):
+        return jsonify({'error': '优惠券参数无效'}), 400
     captcha_data = load_captcha_storage()
     if captcha_id not in captcha_data:
         return jsonify({'error': '验证码已过期，请刷新重试'}), 400
@@ -7863,7 +7826,7 @@ def pay_order_api(order_id):
         cleanup_captcha_by_id(captcha_id)
         cleanup_captcha_for_order(order_id)
         return jsonify({'error': '验证码已过期（超过5分钟），请刷新重试'}), 400
-    if captcha_code != stored.get('code', ''):
+    if not hmac.compare_digest(captcha_code, stored.get('code', '')):
         cleanup_captcha_by_id(captcha_id)
         cleanup_captcha_for_order(order_id)
         return jsonify({'error': '验证码错误，请重新输入'}), 400
@@ -7873,199 +7836,200 @@ def pay_order_api(order_id):
     order = get_order(order_id)
     if not order:
         return jsonify({'error': '订单不存在'}), 400
-    is_daifu = order.get('is_daifu', False)
-    owner = order.get('owner', order.get('username'))
-    if is_daifu:
-        if username == owner:
-            return jsonify({'error': '这是代付订单，请让朋友扫码支付，您不能自己支付'}), 400
-        if order.get('daifu_status') == 'paid':
-            return jsonify({'error': '此代付订单已被支付'}), 400
-        order['payer'] = username
-        order['payer_username'] = username
-    else:
+    if order.get('username') != username:
+        return jsonify({'error': '无权支付此订单'}), 403
+    order_lock = store.get_lock(f'pay_order_{order_id}')
+    user_lock = store.get_lock(f'pay_user_{username}')
+    with order_lock, user_lock:
+        order = get_order(order_id)
+        if not order:
+            return jsonify({'error': '订单不存在'}), 400
         if order.get('username') != username:
             return jsonify({'error': '无权支付此订单'}), 403
-    if order.get('status') != 'pending':
-        return jsonify({'error': '订单状态异常'}), 400
-    if (int(time.time() * 1000) - order.get('created_at', 0)) > 300000:
-        if order_id in orders:
-            del orders[order_id]
-            save_orders()
-        return jsonify({'error': '订单已过期（超过5分钟），请重新下单'}), 400
-    if not verify_pay_password(username, pay_password):
-        return jsonify({'error': '支付密码错误'}), 400
-    payment_method = order.get('payment_method')
-    order_type = order.get('order_type', 'mall')
-    points_price = order.get('points_price', order.get('product_price', 0))
-    used_coupon_ids = []
-    applied_discount_points = 0
-    def is_product_match(coupon_product_id, order_product_id, order_product_type):
-        if not coupon_product_id:
-            return False
-        coupon_product_type = coupon_product_id.replace('_code', '') if '_code' in coupon_product_id else coupon_product_id
-        order_product_type_from_id = order_product_id.replace('_code', '') if '_code' in order_product_id else order_product_id
-        return (
-            order_product_id == coupon_product_id or
-            order_product_type == coupon_product_id or
-            order_product_id == coupon_product_type or
-            order_product_type == coupon_product_type or
-            order_product_type_from_id == coupon_product_id or
-            coupon_product_type == order_product_type or
-            coupon_product_type == order_product_id
-        )
-    if coupon_ids:
-        used_coupons = []
-        for cid in coupon_ids:
-            if cid in user_coupons and user_coupons[cid].get('username') == username and not user_coupons[cid].get('used', False):
-                coupon = user_coupons[cid]
-                if coupon.get('expire_at', 0) > int(time.time() * 1000):
-                    coupon_type = coupon.get('type')
-                    discount = coupon.get('discount', 0)
-                    order_product_id = order.get('product_id', '')
-                    order_product_type = order.get('product_type', '')
-                    if coupon_type == 'full_reduction':
-                        if points_price >= coupon.get('threshold', 0):
-                            used_coupons.append((cid, discount, 'points'))
-                            applied_discount_points += discount
-                    elif coupon_type == 'unconditional':
-                        used_coupons.append((cid, discount, 'points'))
-                        applied_discount_points += discount
-                    elif coupon_type == 'product_specific':
-                        coupon_product_id = coupon.get('product_id', '')
-                        if is_product_match(coupon_product_id, order_product_id, order_product_type):
-                            used_coupons.append((cid, discount, 'points'))
-                            applied_discount_points += discount
-        if used_coupons:
-            for cid, discount, discount_type in used_coupons:
-                user_coupons[cid]['used'] = True
-                used_coupon_ids.append(cid)
-            save_user_coupons()
-            if 'original_price' not in order:
-                order['original_price'] = points_price
-            order['applied_coupon_discount_points'] = applied_discount_points
-            order['used_coupon_ids'] = used_coupon_ids
-            final_points_price = max(0, points_price - applied_discount_points)
-            order['product_price'] = final_points_price
-            order['final_price'] = final_points_price
-            save_orders()
-    final_price = order.get('product_price', 0)
-    if order_type == 'gateway':
-        gateway_card_type = order.get('gateway_card_type')
-        if not gateway_card_type:
-            return jsonify({'error': '网关卡密类型无效'}), 400
-        cleanup_expired_gateway_cards()
-        active_card = get_user_active_card(username)
-        if active_card:
-            return jsonify({'error': '您已拥有有效的通行卡密，无需重复购买'}), 400
-        if not check_gateway_stock(gateway_card_type):
-            return jsonify({'error': f'{gateway_card_type}卡库存已用完，请明日再试'}), 400
-        if payment_method == 'points':
-            if username not in users:
-                return jsonify({'error': '用户不存在'}), 400
-            user_data = users[username]
-            total_points = user_data.get('totalPoints', 0)
-            fund_balance = get_user_fund_balance(username)
-            total_available = total_points + fund_balance
-            if total_available < final_price:
-                return jsonify({'error': f'积分不足（含理财账户），需要{final_price:.2f}积分，当前总可用{total_available:.2f}积分'}), 400
-            remaining_to_deduct = final_price
-            deducted_from_fund = 0
-            deducted_from_main = 0
-            if total_points >= remaining_to_deduct:
-                user_data['totalPoints'] = round(total_points - remaining_to_deduct, 2)
-                deducted_from_main = remaining_to_deduct
-                remaining_to_deduct = 0
-            else:
-                deducted_from_main = total_points
-                remaining_to_deduct = remaining_to_deduct - total_points
-                user_data['totalPoints'] = 0
-                if fund_balance >= remaining_to_deduct:
-                    fund_data[username]['balance'] = round(fund_balance - remaining_to_deduct, 2)
-                    deducted_from_fund = remaining_to_deduct
-                    remaining_to_deduct = 0
-                else:
-                    fund_data[username]['balance'] = 0
-                    deducted_from_fund = fund_balance
-                    remaining_to_deduct = remaining_to_deduct - fund_balance
-            save_users()
-            save_fund_data()
-            system_fee = round(final_price * 0.2, 2)
-            add_system_total_points(system_fee)
-        else:
+        if order.get('status') != 'pending':
+            return jsonify({'error': '订单状态异常'}), 400
+        if (int(time.time() * 1000) - order.get('created_at', 0)) > 300000:
+            if order_id in orders:
+                del orders[order_id]
+                save_orders()
+            return jsonify({'error': '订单已过期（超过5分钟），请重新下单'}), 400
+        if not verify_pay_password(username, pay_password):
+            return jsonify({'error': '支付密码错误'}), 400
+        payment_method = order.get('payment_method')
+        if payment_method != 'points':
             return jsonify({'error': '不支持的支付方式'}), 400
-        update_order_status(order_id, 'paid', int(time.time() * 1000))
-        if not consume_gateway_stock(gateway_card_type):
-            return jsonify({'error': '库存已被抢完，请稍后重试'}), 400
-        card_key = generate_gateway_key()
-        expire_at = get_card_expire_time(gateway_card_type)
-        price = order.get('product_price', 0)
-        gateway_cards[username] = {
-            'username': username,
-            'type': gateway_card_type,
-            'key': card_key,
-            'price': price,
-            'created_at': int(time.time() * 1000),
-            'expire_at': expire_at,
-            'used': False
-        }
-        save_gateway_cards()
-        order['delivered'] = True
-        order['delivered_code'] = card_key
-        order['delivered_codes'] = [card_key]
-        order['delivered_quantity'] = 1
-        save_orders()
-        cleanup_captcha_for_order(order_id)
-        invalidate_user_caches(username)
-        return jsonify({
-            'success': True,
-            'message': f'通行卡密购买成功！卡密: {card_key}（20%即{system_fee:.2f}积分已归入系统池）',
-            'delivered': True,
-            'delivered_code': card_key,
-            'delivered_codes': [card_key],
-            'delivered_quantity': 1,
-            'coupon_discount_points': applied_discount_points,
-            'used_coupon_ids': used_coupon_ids,
-            'final_price': final_price,
-            'card_key': card_key,
-            'card_type': gateway_card_type,
-            'expire_at': expire_at,
-            'system_fee': system_fee
-        })
-    if payment_method == 'points':
-        if username not in users:
+        order_type = order.get('order_type', 'mall')
+        points_price = order.get('points_price', order.get('product_price', 0))
+        used_coupon_ids = []
+        applied_discount_points = 0
+        seen_coupons = set()
+
+        def is_product_match(coupon_product_id, order_product_id, order_product_type):
+            if not coupon_product_id:
+                return False
+            coupon_product_id = str(coupon_product_id)
+            order_product_id = str(order_product_id or '')
+            order_product_type = str(order_product_type or '')
+            coupon_product_type = coupon_product_id.replace('_code', '') if '_code' in coupon_product_id else coupon_product_id
+            order_product_type_from_id = order_product_id.replace('_code', '') if '_code' in order_product_id else order_product_id
+            return (
+                order_product_id == coupon_product_id or
+                order_product_type == coupon_product_id or
+                order_product_id == coupon_product_type or
+                order_product_type == coupon_product_type or
+                order_product_type_from_id == coupon_product_id or
+                coupon_product_type == order_product_type or
+                coupon_product_type == order_product_id
+            )
+
+        if coupon_ids:
+            for cid in coupon_ids:
+                if not isinstance(cid, str) or cid in seen_coupons:
+                    continue
+                seen_coupons.add(cid)
+                coupon = user_coupons.get(cid)
+                if not coupon or coupon.get('username') != username or coupon.get('used', False):
+                    continue
+                if coupon.get('expire_at', 0) <= int(time.time() * 1000):
+                    continue
+                coupon_type = coupon.get('type')
+                discount = coupon.get('discount', 0)
+                order_product_id = order.get('product_id', '')
+                order_product_type = order.get('product_type', '')
+                if coupon_type == 'full_reduction':
+                    if points_price >= coupon.get('threshold', 0):
+                        used_coupon_ids.append(cid)
+                        applied_discount_points += discount
+                elif coupon_type == 'unconditional':
+                    used_coupon_ids.append(cid)
+                    applied_discount_points += discount
+                elif coupon_type == 'product_specific':
+                    if is_product_match(coupon.get('product_id', ''), order_product_id, order_product_type):
+                        used_coupon_ids.append(cid)
+                        applied_discount_points += discount
+        applied_discount_points = min(applied_discount_points, points_price)
+        final_price = max(0, round(points_price - applied_discount_points, 2))
+        user_data = users.get(username)
+        if not user_data:
             return jsonify({'error': '用户不存在'}), 400
-        user_data = users[username]
         total_points = user_data.get('totalPoints', 0)
         fund_balance = get_user_fund_balance(username)
         total_available = total_points + fund_balance
         if total_available < final_price:
             return jsonify({'error': f'积分不足（含理财账户），需要{final_price:.2f}积分，当前总可用{total_available:.2f}积分（原账户{total_points:.2f}，理财账户{fund_balance:.2f}）'}), 400
-        remaining_to_deduct = final_price
-        deducted_from_fund = 0
-        deducted_from_main = 0
-        if total_points >= remaining_to_deduct:
-            user_data['totalPoints'] = round(total_points - remaining_to_deduct, 2)
-            deducted_from_main = remaining_to_deduct
-            remaining_to_deduct = 0
-        else:
-            deducted_from_main = total_points
-            remaining_to_deduct = remaining_to_deduct - total_points
-            user_data['totalPoints'] = 0
-            if fund_balance >= remaining_to_deduct:
-                fund_data[username]['balance'] = round(fund_balance - remaining_to_deduct, 2)
-                deducted_from_fund = remaining_to_deduct
-                remaining_to_deduct = 0
+
+        def mark_coupons_used(order_data):
+            now_ms = int(time.time() * 1000)
+            for cid in used_coupon_ids:
+                user_coupons[cid]['used'] = True
+                user_coupons[cid]['used_at'] = now_ms
+            if used_coupon_ids:
+                save_user_coupons()
+            order_data['used_coupon_ids'] = used_coupon_ids
+            order_data['applied_coupon_discount_points'] = applied_discount_points
+            order_data['applied_coupon_discount'] = applied_discount_points
+            order_data['product_price'] = final_price
+            order_data['final_price'] = final_price
+            if 'original_price' not in order_data:
+                order_data['original_price'] = points_price
+            save_orders()
+
+        def deduct_points():
+            nonlocal total_points, fund_balance
+            remaining_to_deduct = final_price
+            deducted_from_main = 0
+            deducted_from_fund = 0
+            if total_points >= remaining_to_deduct:
+                user_data['totalPoints'] = round(total_points - remaining_to_deduct, 2)
+                deducted_from_main = remaining_to_deduct
             else:
-                fund_data[username]['balance'] = 0
-                deducted_from_fund = fund_balance
-                remaining_to_deduct = remaining_to_deduct - fund_balance
-        save_users()
-        save_fund_data()
+                deducted_from_main = total_points
+                remaining_to_deduct -= total_points
+                user_data['totalPoints'] = 0
+                if username not in fund_data:
+                    fund_data[username] = {'balance': 0, 'total_interest': 0, 'today_interest': {}, 'last_interest_date': ''}
+                current_fund = fund_data[username].get('balance', 0)
+                if current_fund >= remaining_to_deduct:
+                    fund_data[username]['balance'] = round(current_fund - remaining_to_deduct, 2)
+                    deducted_from_fund = remaining_to_deduct
+                else:
+                    fund_data[username]['balance'] = 0
+                    deducted_from_fund = current_fund
+            save_users()
+            save_fund_data()
+            return round(deducted_from_main, 2), round(deducted_from_fund, 2)
+
+        def rollback_points(deducted_from_main, deducted_from_fund, system_fee):
+            user_data['totalPoints'] = round(user_data.get('totalPoints', 0) + deducted_from_main, 2)
+            if deducted_from_fund > 0:
+                fund_data[username]['balance'] = round(fund_data[username].get('balance', 0) + deducted_from_fund, 2)
+            save_users()
+            save_fund_data()
+            deduct_system_total_points(system_fee)
+
+        if order_type == 'gateway':
+            gateway_card_type = order.get('gateway_card_type')
+            if not gateway_card_type:
+                return jsonify({'error': '网关卡密类型无效'}), 400
+            cleanup_expired_gateway_cards()
+            if get_user_active_card(username):
+                return jsonify({'error': '您已拥有有效的通行卡密，无需重复购买'}), 400
+            if not check_gateway_stock(gateway_card_type):
+                return jsonify({'error': f'{gateway_card_type}卡库存已用完，请明日再试'}), 400
+            if not consume_gateway_stock(gateway_card_type):
+                return jsonify({'error': '库存已被抢完，请稍后重试'}), 400
+            deducted_from_main, deducted_from_fund = deduct_points()
+            system_fee = round(final_price * 0.2, 2)
+            add_system_total_points(system_fee)
+            update_order_status(order_id, 'paid', int(time.time() * 1000))
+            card_key = generate_gateway_key()
+            expire_at = get_card_expire_time(gateway_card_type)
+            gateway_cards[username] = {
+                'username': username,
+                'type': gateway_card_type,
+                'key': card_key,
+                'price': final_price,
+                'created_at': int(time.time() * 1000),
+                'expire_at': expire_at,
+                'used': False
+            }
+            save_gateway_cards()
+            order['delivered'] = True
+            order['delivered_code'] = card_key
+            order['delivered_codes'] = [card_key]
+            order['delivered_quantity'] = 1
+            mark_coupons_used(order)
+            cleanup_captcha_for_order(order_id)
+            invalidate_user_caches(username)
+            return jsonify({
+                'success': True,
+                'message': f'通行卡密购买成功！卡密: {card_key}（20%即{system_fee:.2f}积分已归入系统池）',
+                'delivered': True,
+                'delivered_code': card_key,
+                'delivered_codes': [card_key],
+                'delivered_quantity': 1,
+                'coupon_discount_points': applied_discount_points,
+                'used_coupon_ids': used_coupon_ids,
+                'final_price': final_price,
+                'card_key': card_key,
+                'card_type': gateway_card_type,
+                'expire_at': expire_at,
+                'deducted_from_main': deducted_from_main,
+                'deducted_from_fund': deducted_from_fund,
+                'system_fee': system_fee
+            })
+        deducted_from_main, deducted_from_fund = deduct_points()
         system_fee = round(final_price * 0.2, 2)
         add_system_total_points(system_fee)
         update_order_status(order_id, 'paid', int(time.time() * 1000))
-        fund_record_id = f"fund_pay_{int(time.time()*1000)}_{random.randint(1000,9999)}"
+        if not deliver_order(order_id):
+            rollback_points(deducted_from_main, deducted_from_fund, system_fee)
+            update_order_status(order_id, 'pending')
+            return jsonify({'error': '发货失败，订单未扣款，请稍后重试'}), 500
+        order = get_order(order_id)
+        mark_coupons_used(order)
         if deducted_from_fund > 0:
+            fund_record_id = f"fund_pay_{int(time.time()*1000)}_{random.randint(1000,9999)}"
             fund_history[fund_record_id] = {
                 'id': fund_record_id,
                 'username': username,
@@ -8074,67 +8038,22 @@ def pay_order_api(order_id):
                 'timestamp': int(time.time() * 1000)
             }
             save_fund_history()
-        if is_daifu:
-            if deliver_order_to_user(order_id, owner):
-                order['daifu_status'] = 'paid'
-                save_orders()
-                cleanup_captcha_for_order(order_id)
-                invalidate_user_caches(username)
-                invalidate_user_caches(owner)
-                return jsonify({
-                    'success': True,
-                    'message': f'代付成功！商品已发放给 {owner}（扣除原账户{deducted_from_main:.2f}积分，理财账户{deducted_from_fund:.2f}积分，20%即{system_fee:.2f}积分已归入系统池）',
-                    'delivered': True,
-                    'delivered_code': order.get('delivered_code'),
-                    'delivered_codes': order.get('delivered_codes', []),
-                    'delivered_quantity': order.get('delivered_quantity', 0),
-                    'is_daifu': True,
-                    'owner': owner,
-                    'payer': username,
-                    'coupon_discount_points': applied_discount_points,
-                    'used_coupon_ids': used_coupon_ids,
-                    'final_price': final_price,
-                    'deducted_from_main': round(deducted_from_main, 2),
-                    'deducted_from_fund': round(deducted_from_fund, 2),
-                    'system_fee': system_fee
-                })
-            else:
-                user_data['totalPoints'] = round(user_data['totalPoints'] + deducted_from_main, 2)
-                if deducted_from_fund > 0:
-                    fund_data[username]['balance'] = round(fund_data[username]['balance'] + deducted_from_fund, 2)
-                save_users()
-                save_fund_data()
-                deduct_system_total_points(system_fee)
-                return jsonify({'error': '代付发货失败，已退款'}), 500
-        else:
-            if deliver_order(order_id):
-                order = get_order(order_id)
-                save_orders()
-                cleanup_captcha_for_order(order_id)
-                invalidate_user_caches(username)
-                return jsonify({
-                    'success': True,
-                    'message': f'支付成功，卡密已发送至邮箱（扣除原账户{deducted_from_main:.2f}积分，理财账户{deducted_from_fund:.2f}积分，20%即{system_fee:.2f}积分已归入系统池）',
-                    'delivered': True,
-                    'delivered_code': order.get('delivered_code'),
-                    'delivered_codes': order.get('delivered_codes', []),
-                    'delivered_quantity': order.get('delivered_quantity', 0),
-                    'coupon_discount_points': applied_discount_points,
-                    'used_coupon_ids': used_coupon_ids,
-                    'final_price': final_price,
-                    'deducted_from_main': round(deducted_from_main, 2),
-                    'deducted_from_fund': round(deducted_from_fund, 2),
-                    'system_fee': system_fee
-                })
-            else:
-                user_data['totalPoints'] = round(user_data['totalPoints'] + deducted_from_main, 2)
-                if deducted_from_fund > 0:
-                    fund_data[username]['balance'] = round(fund_data[username]['balance'] + deducted_from_fund, 2)
-                save_users()
-                save_fund_data()
-                deduct_system_total_points(system_fee)
-                return jsonify({'error': '发货失败，请稍后重试'}), 500
-    return jsonify({'error': '不支持的支付方式'}), 400
+        cleanup_captcha_for_order(order_id)
+        invalidate_user_caches(username)
+        return jsonify({
+            'success': True,
+            'message': f'支付成功，卡密已发送至邮箱（扣除原账户{deducted_from_main:.2f}积分，理财账户{deducted_from_fund:.2f}积分，20%即{system_fee:.2f}积分已归入系统池）',
+            'delivered': True,
+            'delivered_code': order.get('delivered_code'),
+            'delivered_codes': order.get('delivered_codes', []),
+            'delivered_quantity': order.get('delivered_quantity', 0),
+            'coupon_discount_points': applied_discount_points,
+            'used_coupon_ids': used_coupon_ids,
+            'final_price': final_price,
+            'deducted_from_main': deducted_from_main,
+            'deducted_from_fund': deducted_from_fund,
+            'system_fee': system_fee
+        })
 
 @app.route('/api/order/<order_id>/status', methods=['GET'])
 @login_required
@@ -8147,12 +8066,12 @@ def get_order_status_api(order_id):
         return jsonify({'error': '无权查看此订单'}), 403
     current_time = int(time.time() * 1000)
     created_at = order.get('created_at', 0)
-    is_expired = order.get('status') == 'pending' and (current_time - created_at) > 14400000
+    is_expired = order.get('status') == 'pending' and (current_time - created_at) > 300000
     return jsonify({
         'order_id': order_id,
         'status': order.get('status', 'pending'),
         'is_expired': is_expired,
-        'expires_in': max(0, 14400000 - (current_time - created_at)) if order.get('status') == 'pending' else 0,
+        'expires_in': max(0, 300000 - (current_time - created_at)) if order.get('status') == 'pending' else 0,
         'created_at': created_at
     })
 
@@ -8390,9 +8309,8 @@ def buy_makeup_code():
     start_time = time.time()
     username = session['user']['username']
     user_data = users.get(username, {})
-    makeup_used_count = user_data.get('makeup_code_used_count', 0)
-    if makeup_used_count >= 3:
-        return jsonify({'error': '补签卡永久限购3次，您已使用完所有次数'}), 400
+    if _makeup_remaining_purchases(username, user_data) <= 0:
+        return jsonify({'error': '补签卡每月限购5次，本月购买次数已用完'}), 400
     original_price = 200
     final_price = get_discounted_price(original_price, username)
     payment_method = 'points'
@@ -8988,6 +8906,48 @@ def cancel_account():
     resp.set_cookie('csrf_token', new_csrf, max_age=CSRF_TOKEN_TTL, path='/', samesite='Strict', secure=request.is_secure)
     return resp
 
+@app.route('/api/makeup/preview', methods=['GET'])
+@login_required
+@identity_required
+def makeup_preview():
+    username = session['user']['username']
+    cleanup_all_expired_data()
+    user_data = users.get(username, {})
+    missed_dates = _attendance_missed_dates(user_data)
+    makeup_state = _makeup_month_state(user_data)
+    makeup_used_count = int(user_data.get('makeup_code_used_count', 0) or 0)
+    monthly_uses = int(makeup_state.get('uses', 0) or 0)
+    monthly_purchases = int(makeup_state.get('purchases', 0) or 0)
+    active_purchase_count = _makeup_purchase_active_count(username)
+    remaining_purchases = max(0, MAKEUP_MONTHLY_LIMIT - monthly_purchases)
+    remaining_uses = max(0, MAKEUP_MONTHLY_LIMIT - monthly_uses)
+    options = []
+    for missed in missed_dates[-30:]:
+        ordered, new_total, new_consecutive = _simulate_makeup_backfill(user_data, missed)
+        options.append({
+            'date': missed.strftime('%Y-%m-%d'),
+            'weekday': missed.isoweekday(),
+            'totalAfter': new_total,
+            'consecutiveAfter': new_consecutive
+        })
+    best_missed = _best_makeup_date(user_data, missed_dates)
+    recommended = best_missed.strftime('%Y-%m-%d') if best_missed else ''
+    return jsonify({
+        'success': True,
+        'missedDates': options,
+        'recommendedDate': recommended,
+        'missedCount': len(missed_dates),
+        'usedCount': monthly_uses,
+        'maxUses': MAKEUP_MONTHLY_LIMIT,
+        'lifetimeUsedCount': makeup_used_count,
+        'remainingUses': remaining_uses,
+        'month': makeup_state.get('month', ''),
+        'activePurchaseCount': active_purchase_count,
+        'remainingPurchases': remaining_purchases,
+        'totalDays': int(user_data.get('attendanceTotalDays', 0) or 0),
+        'consecutiveDays': int(user_data.get('attendanceConsecutiveDays', 0) or 0)
+    })
+
 @app.route('/api/use-makeup-code', methods=['POST'])
 @csrf_protect
 @login_required
@@ -8995,8 +8955,9 @@ def cancel_account():
 def use_makeup_code():
     start_time = time.time()
     username = session['user']['username']
-    data = request.get_json()
-    makeup_code = data.get('makeupCode', '').strip().upper()
+    data = request.get_json(silent=True) or {}
+    makeup_code = (data.get('makeupCode') or '').strip().upper()
+    requested_date = (data.get('date') or '').strip()
     if not makeup_code:
         return jsonify({'error': '请输入补签卡密'}), 400
     cleanup_all_expired_data()
@@ -9010,41 +8971,49 @@ def use_makeup_code():
     if code_data.get('username') != username:
         return jsonify({'error': '补签卡密不属于当前用户'}), 400
     current_time = int(time.time() * 1000)
-    if (current_time - code_data.get('createdAt', 0)) > 3600000:
+    if (current_time - code_data.get('createdAt', 0)) > MAKEUP_CODE_TTL_MS:
         del makeup_codes[makeup_code]
         save_makeup_codes()
         return jsonify({'error': '补签卡已过期（1小时有效）'}), 400
     user_data = users.get(username, {})
-    makeup_used_count = user_data.get('makeup_code_used_count', 0)
-    if makeup_used_count >= 3:
-        return jsonify({'error': '补签卡永久限购3次，您已使用完所有次数'}), 400
-    attendance_total_days = user_data.get('attendanceTotalDays', 0)
-    attendance_consecutive_days = user_data.get('attendanceConsecutiveDays', 0)
-    if attendance_consecutive_days >= attendance_total_days:
-        return jsonify({'error': '您的连续签到天数已等于或大于累计签到天数，无需补签'}), 400
-    if attendance_total_days <= 0:
-        return jsonify({'error': '您还没有任何签到记录，无法补签'}), 400
-    if attendance_consecutive_days > 0:
-        days_to_add = attendance_total_days - attendance_consecutive_days
+    makeup_state = _makeup_month_state(user_data)
+    monthly_uses = int(makeup_state.get('uses', 0) or 0)
+    if monthly_uses >= MAKEUP_MONTHLY_LIMIT:
+        return jsonify({'error': '补签卡每月限用5次，本月使用次数已用完'}), 400
+    missed_dates = _attendance_missed_dates(user_data)
+    if not missed_dates:
+        return jsonify({'error': '暂无可补签日期（没有漏签记录）'}), 400
+    if requested_date:
+        try:
+            target_date = datetime.strptime(requested_date, '%Y-%m-%d').date()
+        except Exception:
+            return jsonify({'error': '补签日期格式错误'}), 400
+        if target_date not in set(missed_dates):
+            return jsonify({'error': '该日期不在可补签范围内'}), 400
     else:
-        days_to_add = 0
-    if days_to_add <= 0:
-        return jsonify({'error': '您的连续签到天数已等于或大于累计签到天数，无需补签'}), 400
-    days_to_add = min(days_to_add, 30)
-    user_data['attendanceConsecutiveDays'] = attendance_consecutive_days + days_to_add
-    if user_data['attendanceConsecutiveDays'] > attendance_total_days:
-        user_data['attendanceConsecutiveDays'] = attendance_total_days
-    user_data['makeup_code_used_count'] = makeup_used_count + 1
+        target_date = _best_makeup_date(user_data, missed_dates) or missed_dates[-1]
+    old_total = int(user_data.get('attendanceTotalDays', 0) or 0)
+    old_consecutive = int(user_data.get('attendanceConsecutiveDays', 0) or 0)
+    new_total, new_consecutive = _apply_makeup_backfill(user_data, target_date)
+    user_data['makeup_code_used_count'] = int(user_data.get('makeup_code_used_count', 0) or 0) + 1
+    makeup_state['uses'] = monthly_uses + 1
     code_data['used'] = True
+    code_data['usedAt'] = current_time
     save_makeup_codes()
     save_users()
     invalidate_user_caches(username)
+    rewards = check_and_award_attendance_rewards(username)
     response_time = int((time.time() - start_time) * 1000)
     return jsonify({
         'success': True,
-        'message': f'补签成功！连续签到天数从{attendance_consecutive_days}天提升至{user_data["attendanceConsecutiveDays"]}天',
-        'oldConsecutiveDays': attendance_consecutive_days,
-        'newConsecutiveDays': user_data['attendanceConsecutiveDays'],
+        'message': '补签成功！已将' + target_date.strftime('%Y-%m-%d') + '补为已签到，累计签到' + str(new_total) + '天，连续签到' + str(new_consecutive) + '天',
+        'date': target_date.strftime('%Y-%m-%d'),
+        'oldTotalDays': old_total,
+        'newTotalDays': new_total,
+        'oldConsecutiveDays': old_consecutive,
+        'newConsecutiveDays': new_consecutive,
+        'remainingUses': max(0, MAKEUP_MONTHLY_LIMIT - (monthly_uses + 1)),
+        'rewards': rewards,
         'responseTime': response_time
     })
 
@@ -9297,6 +9266,9 @@ def get_inventory():
     user_data = users.get(username, {})
     consecutive_days = user_data.get('attendanceConsecutiveDays', 0)
     makeup_used_count = user_data.get('makeup_code_used_count', 0)
+    makeup_state = _makeup_month_state(user_data)
+    makeup_monthly_uses = int(makeup_state.get('uses', 0) or 0)
+    makeup_monthly_purchases = int(makeup_state.get('purchases', 0) or 0)
     created_at_str = user_data.get('createdAt', '')
     is_within_24h = False
     if created_at_str:
@@ -9350,8 +9322,13 @@ def get_inventory():
         'welfareEndAt': get_welfare_end_timestamp(),
         'consecutiveDays': consecutive_days,
         'canForceCancel': can_force_cancel,
-        'makeupUsedCount': makeup_used_count,
-        'makeupMaxCount': 3,
+        'makeupUsedCount': makeup_monthly_uses,
+        'makeupMaxCount': MAKEUP_MONTHLY_LIMIT,
+        'makeupLifetimeUsedCount': makeup_used_count,
+        'makeupMonthlyPurchases': makeup_monthly_purchases,
+        'makeupRemainingUses': max(0, MAKEUP_MONTHLY_LIMIT - makeup_monthly_uses),
+        'makeupActivePurchaseCount': _makeup_purchase_active_count(username),
+        'makeupRemainingPurchases': _makeup_remaining_purchases(username, user_data),
         'gamblersPurchaseCount': gamblers_purchase_count,
         'gamblersMaxCount': 3,
         'boxPurchaseCount': box_purchase_count,
@@ -9819,7 +9796,8 @@ def do_claim_mail_attachment(attachment_id, username):
         for att_type in combined_types:
             if att_type in code_storage_map:
                 code_to_type[att_type] = code_storage_map[att_type]
-        if not code_to_type:
+        code_type_map = attachment.get('code_type_map', {})
+        if not code_to_type and not code_type_map:
             return False
         added_count = 0
         for code in codes:
@@ -9827,20 +9805,29 @@ def do_claim_mail_attachment(attachment_id, username):
             found_storage = None
             found_save = None
             found_type_name = None
-            for att_type, (storage, save_func, type_name) in code_to_type.items():
-                if code not in storage:
-                    found_type = att_type
-                    found_storage = storage
-                    found_save = save_func
-                    found_type_name = type_name
-                    break
+            mapped_type = code_type_map.get(code)
+            if mapped_type in code_to_type:
+                found_type = mapped_type
+                found_storage, found_save, found_type_name = code_to_type[mapped_type]
+            if found_storage is None or code in found_storage:
+                found_type = None
+                found_storage = None
+                found_save = None
+                found_type_name = None
+                for att_type, (storage, save_func, type_name) in code_to_type.items():
+                    if code not in storage:
+                        found_type = att_type
+                        found_storage = storage
+                        found_save = save_func
+                        found_type_name = type_name
+                        break
             if found_type and found_storage is not None:
                 found_storage[code] = {
                     'code': code,
                     'username': username,
                     'used': False,
                     'recycled': False,
-                    'createdAt': attachment.get('created_at', int(time.time() * 1000)),
+                    'createdAt': int(time.time() * 1000),
                     'type': found_type_name,
                     'adminGranted': attachment.get('source') == 'admin_grant' or attachment.get('source') == 'admin_reissue',
                     'source': attachment.get('source', 'mail')
@@ -9875,7 +9862,7 @@ def do_claim_mail_attachment(attachment_id, username):
                         'username': username,
                         'used': False,
                         'recycled': False,
-                        'createdAt': attachment.get('created_at', int(time.time() * 1000)),
+                        'createdAt': int(time.time() * 1000),
                         'type': type_name,
                         'adminGranted': attachment.get('source') == 'admin_grant' or attachment.get('source') == 'admin_reissue',
                         'source': attachment.get('source', 'mail')
@@ -9896,7 +9883,7 @@ def do_claim_mail_attachment(attachment_id, username):
                     'username': username,
                     'used': False,
                     'recycled': False,
-                    'createdAt': attachment.get('created_at', int(time.time() * 1000)),
+                    'createdAt': int(time.time() * 1000),
                     'type': type_name,
                     'adminGranted': attachment.get('source') == 'admin_grant' or attachment.get('source') == 'admin_reissue',
                     'source': attachment.get('source', 'mail')
@@ -9952,6 +9939,19 @@ def do_claim_mail_attachment_with_message(attachment_id, username):
         'coupon': '优惠券'
     }
     if do_claim_mail_attachment(attachment_id, username):
+        if attachment_type == 'combined_reward':
+            counts = {}
+            code_type_map = attachment.get('code_type_map', {}) or {}
+            for code in attachment.get('codes', []):
+                code_type = code_type_map.get(code, '')
+                counts[code_type] = counts.get(code_type, 0) + 1
+            parts = []
+            for code_type, count in counts.items():
+                label = type_names.get(code_type, '奖励')
+                parts.append(f'{label}×{count}')
+            if parts:
+                return True, '成功领取：' + '、'.join(parts)
+            return True, '领取成功'
         type_name = type_names.get(attachment_type, attachment_type)
         quantity = attachment.get('quantity', 1)
         if quantity > 1:
@@ -10088,6 +10088,7 @@ def register():
         'attendanceClaimedConsecutiveCycles': {},
         'coupon_usage_count': 0,
         'makeup_code_used_count': 0,
+        'makeupMonthly': {},
         'gamblers_code_purchase_count': 0,
         'last_gamblers_purchase_date': '',
         'box_code_purchase_count': 0,
@@ -10126,6 +10127,7 @@ def register():
     return resp
 
 @app.route('/api/logout', methods=['POST'])
+@csrf_protect
 def logout():
     username = session.get('user', {}).get('username', '')
     if username:
@@ -10203,7 +10205,12 @@ def check_auth():
                 'dailyBonusCode': user_data.get('dailyBonusCode'),
                 'createdAt': user_data.get('createdAt'),
                 'lastLoginDate': user_data.get('lastLoginDate', ''),
-                'makeupUsedCount': user_data.get('makeup_code_used_count', 0),
+                'makeupUsedCount': int(_makeup_month_state(user_data).get('uses', 0) or 0),
+                'makeupMaxCount': MAKEUP_MONTHLY_LIMIT,
+                'makeupLifetimeUsedCount': user_data.get('makeup_code_used_count', 0),
+                'makeupRemainingUses': _makeup_remaining_uses(user_data),
+                'makeupRemainingPurchases': _makeup_remaining_purchases(username, user_data),
+                'makeupActivePurchaseCount': _makeup_purchase_active_count(username),
                 'gamblersPurchaseCount': gamblers_purchase_count,
                 'gamblersMaxCount': 3,
                 'boxPurchaseCount': box_purchase_count,
@@ -10234,8 +10241,13 @@ def get_user_restrictions_api():
 def update_qq_number():
     start_time = time.time()
     username = session['user']['username']
-    data = request.get_json()
-    qq_number = data.get('qq_number', '').strip()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': '参数错误'}), 400
+    qq_number = data.get('qq_number', '')
+    if not isinstance(qq_number, str):
+        return jsonify({'error': 'QQ号格式不正确，请输入5-15位数字'}), 400
+    qq_number = qq_number.strip()
     if not qq_number:
         return jsonify({'error': '请输入QQ号'}), 400
     if not re.match(r'^\d{5,15}$', qq_number):
@@ -10257,6 +10269,195 @@ def update_qq_number():
         'qq_number': qq_number,
         'responseTime': response_time
     })
+
+DATA_CLEAN_CATEGORIES = {
+    'access_logs': '访问日志',
+    'mail_receipts': '邮件阅读回执',
+    'refunded_orders': '已退款订单记录',
+    'fund_history': '理财流水记录',
+    'nav_history': '基金交易记录',
+    'used_coupons': '已使用/已过期优惠券',
+    'used_scratch': '已使用刮刮乐记录',
+    'email_push': '邮件推送记录'
+}
+
+
+def _collect_cleanable_data(username):
+    now_ms = int(time.time() * 1000)
+    result = {key: [] for key in DATA_CLEAN_CATEGORIES}
+    for ip, entries in list(ip_logs.items()):
+        for entry in entries:
+            extra = entry.get('extra') or {}
+            if extra.get('username') == username:
+                result['access_logs'].append((ip, entry.get('timestamp', 0), id(entry)))
+    for rid, receipt in list(mail_read_receipts.items()):
+        if receipt.get('username') == username:
+            result['mail_receipts'].append(rid)
+    for oid, order in list(orders.items()):
+        if order.get('username') == username and order.get('status') == 'refunded':
+            result['refunded_orders'].append(oid)
+    for hid, record in list(fund_history.items()):
+        if record.get('username') == username:
+            result['fund_history'].append(hid)
+    for rid, record in list(nav_history.items()):
+        if record.get('username') == username:
+            result['nav_history'].append(rid)
+    for cid, coupon in list(user_coupons.items()):
+        if coupon.get('username') != username:
+            continue
+        if coupon.get('used', False) or int(coupon.get('expire_at', 0) or 0) <= now_ms:
+            result['used_coupons'].append(cid)
+    for code, record in list(scratch_codes.items()):
+        if record.get('username') == username and record.get('used', False):
+            result['used_scratch'].append(code)
+    for rid, record in list(email_push_records.items()):
+        if record.get('username') == username:
+            result['email_push'].append(rid)
+    return result
+
+
+def _clean_user_data(username, categories):
+    collected = _collect_cleanable_data(username)
+    deleted = {}
+    if 'access_logs' in categories:
+        targets = {}
+        for ip, timestamp, entry_id in collected['access_logs']:
+            targets.setdefault(ip, set()).add(entry_id)
+        removed = 0
+        for ip in list(ip_logs.keys()):
+            if ip not in targets:
+                continue
+            kept = []
+            for entry in ip_logs[ip]:
+                if id(entry) in targets[ip]:
+                    removed += 1
+                else:
+                    kept.append(entry)
+            if kept:
+                ip_logs[ip] = kept
+            else:
+                del ip_logs[ip]
+        if removed:
+            save_ip_logs()
+        deleted['access_logs'] = removed
+    if 'mail_receipts' in categories:
+        removed = 0
+        for rid in collected['mail_receipts']:
+            if rid in mail_read_receipts:
+                del mail_read_receipts[rid]
+                removed += 1
+        if removed:
+            save_mail_read_receipts()
+        deleted['mail_receipts'] = removed
+    if 'refunded_orders' in categories:
+        removed = 0
+        for oid in collected['refunded_orders']:
+            if oid in orders:
+                del orders[oid]
+                removed += 1
+        if removed:
+            save_orders()
+        deleted['refunded_orders'] = removed
+    if 'fund_history' in categories:
+        removed = 0
+        for hid in collected['fund_history']:
+            if hid in fund_history:
+                del fund_history[hid]
+                removed += 1
+        if removed:
+            save_fund_history()
+        deleted['fund_history'] = removed
+    if 'nav_history' in categories:
+        removed = 0
+        for rid in collected['nav_history']:
+            if rid in nav_history:
+                del nav_history[rid]
+                removed += 1
+        if removed:
+            save_nav_history()
+        deleted['nav_history'] = removed
+    if 'used_coupons' in categories:
+        removed = 0
+        for cid in collected['used_coupons']:
+            if cid in user_coupons:
+                del user_coupons[cid]
+                removed += 1
+        if removed:
+            save_user_coupons()
+        deleted['used_coupons'] = removed
+    if 'used_scratch' in categories:
+        removed = 0
+        for code in collected['used_scratch']:
+            if code in scratch_codes:
+                del scratch_codes[code]
+                removed += 1
+        if removed:
+            save_scratch_codes()
+        deleted['used_scratch'] = removed
+    if 'email_push' in categories:
+        removed = 0
+        for rid in collected['email_push']:
+            if rid in email_push_records:
+                del email_push_records[rid]
+                removed += 1
+        if removed:
+            save_email_push_records()
+        deleted['email_push'] = removed
+    return deleted
+
+
+@app.route('/api/user/data/summary', methods=['GET'])
+@login_required
+def user_data_summary():
+    username = session['user']['username']
+    collected = _collect_cleanable_data(username)
+    items = []
+    total = 0
+    for key, label in DATA_CLEAN_CATEGORIES.items():
+        count = len(collected[key])
+        total += count
+        items.append({'key': key, 'label': label, 'count': count})
+    return jsonify({
+        'success': True,
+        'items': items,
+        'total': total,
+        'protected_note': '余额、有效卡密、未使用优惠券、可退款订单不会被清理'
+    })
+
+
+@app.route('/api/user/data/clean', methods=['POST'])
+@csrf_protect
+@limiter.limit('10 per minute')
+@login_required
+def user_data_clean():
+    username = session['user']['username']
+    data = request.get_json() or {}
+    categories = data.get('categories')
+    if categories == 'all':
+        selected = list(DATA_CLEAN_CATEGORIES.keys())
+    elif isinstance(categories, list):
+        selected = []
+        for key in categories:
+            if isinstance(key, str) and key in DATA_CLEAN_CATEGORIES and key not in selected:
+                selected.append(key)
+        if not selected:
+            return jsonify({'error': '请选择要清理的数据类型'}), 400
+    else:
+        return jsonify({'error': '清理参数无效'}), 400
+    lock = store.get_lock(f'data_clean_{username}')
+    with lock:
+        cleanup_expired_mail_attachments()
+        cleanup_all_expired_data()
+        deleted = _clean_user_data(username, selected)
+    total = sum(deleted.values())
+    log.info(f"用户 {username} 清理账号数据 {total} 条: {deleted}")
+    return jsonify({
+        'success': True,
+        'deleted': deleted,
+        'total': total,
+        'message': f'已清理{total}条数据'
+    })
+
 
 @app.route('/api/get-points', methods=['GET'])
 @cached_api(ttl=3, key_prefix='get_points')
@@ -10643,7 +10844,54 @@ def attendance_info():
         'lastAttendanceDate': user_data.get('lastAttendanceDate', ''),
         'dailyEarnedPoints': daily_earned,
         'firstAttendanceDate': user_data.get('firstAttendanceDate', ''),
+        'nextTotalMilestone': get_next_milestone(user_data.get('attendanceTotalDays', 0), 'total'),
+        'nextConsecutiveMilestone': get_next_milestone(user_data.get('attendanceConsecutiveDays', 0), 'consecutive'),
+        'scratchRemainingThisMonth': _attendance_scratch_budget(user_data),
         'responseTime': response_time
+    })
+
+@app.route('/api/attendance/milestones', methods=['GET'])
+@login_required
+def attendance_milestones():
+    username = session['user']['username']
+    user_data = users.get(username)
+    if not user_data:
+        return jsonify({'error': '用户不存在'}), 400
+    total_days = int(user_data.get('attendanceTotalDays', 0) or 0)
+    consecutive_days = int(user_data.get('attendanceConsecutiveDays', 0) or 0)
+    tracks = []
+    for milestone_type, days, ladder, claimed in (
+        ('total', total_days, ATTENDANCE_TOTAL_MILESTONES, user_data.get('attendanceClaimedTotalCycles')),
+        ('consecutive', consecutive_days, ATTENDANCE_CONSECUTIVE_MILESTONES, user_data.get('attendanceClaimedConsecutiveCycles')),
+    ):
+        if not isinstance(claimed, dict):
+            claimed = {}
+        current_cycle = max(1, (days - 1) // ATTENDANCE_CYCLE_DAYS + 1) if days > 0 else 1
+        items = []
+        for tier, offset in enumerate(ladder, start=1):
+            milestone_day = offset + (current_cycle - 1) * ATTENDANCE_CYCLE_DAYS
+            items.append({
+                'offset': offset,
+                'milestoneDay': milestone_day,
+                'cycle': current_cycle,
+                'daysLeft': max(0, milestone_day - days),
+                'claimed': bool(claimed.get(f'{milestone_type}_{offset}_cycle_{current_cycle}')),
+                'rewardPreview': _attendance_reward_preview(username, user_data, milestone_day, current_cycle, tier)
+            })
+        tracks.append({
+            'type': milestone_type,
+            'days': days,
+            'cycle': current_cycle,
+            'items': items
+        })
+    return jsonify({
+        'success': True,
+        'totalDays': total_days,
+        'consecutiveDays': consecutive_days,
+        'cycleDays': ATTENDANCE_CYCLE_DAYS,
+        'scratchRemainingThisMonth': _attendance_scratch_budget(user_data),
+        'scratchMonthlyLimit': ATTENDANCE_SCRATCH_MONTHLY_LIMIT,
+        'tracks': tracks
     })
 
 @app.route('/api/attendance/calendar', methods=['GET'])
@@ -10696,6 +10944,12 @@ def attendance_calendar():
             history_dates = []
     signed_date_map = {d.strftime('%Y-%m-%d'): True for d in history_dates}
     signed_order_map = {d.strftime('%Y-%m-%d'): index for index, d in enumerate(history_dates)}
+    makeup_date_set = set()
+    raw_makeup_dates = user_data.get('attendanceMakeupDates', [])
+    if isinstance(raw_makeup_dates, list):
+        for value in raw_makeup_dates:
+            if isinstance(value, str) and value:
+                makeup_date_set.add(value)
     streak_map = {}
     streak_run = 0
     previous_date = None
@@ -10729,6 +10983,7 @@ def attendance_calendar():
             'day': d,
             'date': date_str,
             'is_signed': is_signed,
+            'is_makeup': bool(is_signed and date_str in makeup_date_set),
             'is_today': is_today,
             'is_weekend': is_weekend,
             'is_past': is_past,
@@ -11359,88 +11614,6 @@ def get_nav_history():
         'total_pages': (total + per_page - 1) // per_page if total > 0 else 1
     })
 
-@app.route('/api/order/qr/generate', methods=['POST'])
-@csrf_protect
-@login_required
-def generate_qr_token_api():
-    data = request.get_json()
-    order_id = data.get('order_id', '')
-    product_number = data.get('product_number', '')
-    if not order_id:
-        return jsonify({'error': '缺少订单号'}), 400
-    order = orders.get(order_id)
-    if not order:
-        return jsonify({'error': '订单不存在'}), 404
-    username = session['user']['username']
-    if order.get('username') != username and order.get('owner') != username:
-        return jsonify({'error': '无权操作此订单'}), 403
-    token, timestamp = generate_qr_token(order_id, product_number or order.get('product_number', ''))
-    return jsonify({
-        'token': token,
-        'timestamp': timestamp,
-        'expires_in': 14400
-    })
-
-@app.route('/api/order/qr/<token>', methods=['GET'])
-def qr_order_redirect(token):
-    try:
-        order_id, product_number, timestamp, error = decode_qr_token(token)
-        if error:
-            return jsonify({'valid': False, 'error': f'无效的二维码: {error}'}), 400
-        current_time = int(time.time())
-        if current_time - timestamp > 14400:
-            return jsonify({'valid': False, 'error': '二维码已过期（超过4小时）'}), 400
-        order = orders.get(order_id)
-        if not order:
-            return jsonify({'valid': False, 'error': '订单不存在'}), 404
-        product_name = order.get('product_name', '未知商品')
-        is_daifu = order.get('is_daifu', False)
-        if is_daifu:
-            owner = order.get('owner', order.get('username'))
-            daifu_status = order.get('daifu_status', 'waiting_pay')
-            return jsonify({
-                'valid': True,
-                'order_id': order_id,
-                'product_number': product_number,
-                'product_name': product_name,
-                'status': order.get('status', 'pending'),
-                'redirect_url': f'/pay/{order_id}',
-                'is_daifu': True,
-                'owner': owner,
-                'daifu_status': daifu_status
-            })
-        if order.get('status') == 'paid':
-            return jsonify({
-                'valid': True,
-                'order_id': order_id,
-                'product_number': product_number,
-                'product_name': product_name,
-                'status': 'paid',
-                'redirect_url': f'/pay/{order_id}'
-            })
-        if order.get('status') == 'pending':
-            created_at = order.get('created_at', 0)
-            current_time_ms = int(time.time() * 1000)
-            if current_time_ms - created_at > 300000:
-                return jsonify({
-                    'valid': False,
-                    'error': '订单已过期（超过5分钟未支付）',
-                    'status': 'expired',
-                    'order_id': order_id,
-                    'product_name': product_name
-                }), 400
-        return jsonify({
-            'valid': True,
-            'order_id': order_id,
-            'product_number': product_number,
-            'product_name': product_name,
-            'status': order.get('status', 'pending'),
-            'redirect_url': f'/pay/{order_id}'
-        })
-    except Exception as e:
-        log.error(f"QR order redirect error: {e}")
-        return jsonify({'valid': False, 'error': f'服务器错误: {str(e)}'}), 500
-
 @app.route('/api/order/<order_id>/refund-init', methods=['POST'])
 @csrf_protect
 @limiter.limit('5 per minute')
@@ -11462,8 +11635,6 @@ def refund_init(order_id):
         return jsonify({'error': '该订单状态不支持退款'}), 400
     if order.get('refunded', False):
         return jsonify({'error': '该订单已退款'}), 400
-    if order.get('is_daifu', False):
-        return jsonify({'error': '代付订单禁止退款'}), 400
     if order.get('product_type') == 'scratch':
         return jsonify({'error': '刮刮乐商品一经购买不可退款'}), 400
     delivered_codes = order.get('delivered_codes', [])
@@ -11474,7 +11645,7 @@ def refund_init(order_id):
             continue
         if attachment.get('order_id') == order_id:
             return jsonify({'error': '该订单的卡密尚未从邮箱领取，请先领取卡密后再申请退款'}), 400
-        if attachment.get('source') in ('mall_purchase', 'daifu_purchase'):
+        if attachment.get('source') in ('mall_purchase',):
             code = attachment.get('code', '')
             if code and code in delivered_codes:
                 return jsonify({'error': '该订单的卡密尚未从邮箱领取，请先领取卡密后再申请退款'}), 400
@@ -11569,8 +11740,6 @@ def refund_check(order_id):
         return jsonify({'can_refund': False, 'reason': '该订单状态不支持退款'}), 200
     if order.get('refunded', False):
         return jsonify({'can_refund': False, 'reason': '该订单已退款'}), 200
-    if order.get('is_daifu', False):
-        return jsonify({'can_refund': False, 'reason': '代付订单禁止退款'}), 200
     if order.get('product_type') == 'scratch':
         return jsonify({'can_refund': False, 'reason': '刮刮乐商品一经购买不可退款'}), 200
     delivered_codes = order.get('delivered_codes', [])
@@ -11582,7 +11751,7 @@ def refund_check(order_id):
             continue
         if attachment.get('order_id') == order_id:
             unclaimed += 1
-        elif attachment.get('source') in ('mall_purchase', 'daifu_purchase'):
+        elif attachment.get('source') in ('mall_purchase',):
             code = attachment.get('code', '')
             if code and code in delivered_codes:
                 unclaimed += 1
@@ -12259,7 +12428,6 @@ def search_order():
                 'refunded': order.get('refunded', False),
                 'refund_amount': order.get('refund_amount', 0),
                 'refund_reason': order.get('refund_reason', ''),
-                'is_daifu': order.get('is_daifu', False),
                 'quantity': order.get('quantity', 1),
                 'final_price': order.get('final_price', order.get('product_price', 0)),
                 'product_number': order_number,
@@ -12268,14 +12436,6 @@ def search_order():
     if not found_orders:
         return jsonify({'type': 'order', 'orders': [], 'message': '未找到匹配订单'}), 200
     return jsonify({'type': 'order', 'orders': found_orders}), 200
-
-@app.route('/qr/<token>')
-def qr_redirect_page(token):
-    try:
-        return send_from_directory('public', 'qr_redirect.html')
-    except Exception as e:
-        log.error(f"QR redirect page error: {e}")
-        return f'<html><body><h1>二维码跳转</h1><p>正在跳转...</p><script>window.location.href="/gateway.html"</script></body></html>'
 
 @app.route('/api/identity/quick-verify', methods=['POST'])
 @csrf_protect
@@ -12539,71 +12699,29 @@ def customer_service_search():
             response_data['found'] = True
     return jsonify(response_data)
 
+def _attendance_reward_text(days, ladder):
+    for offset in reversed(ladder):
+        if days >= offset and (days - offset) % ATTENDANCE_CYCLE_DAYS == 0:
+            cycle = (days - offset) // ATTENDANCE_CYCLE_DAYS + 1
+            return ['第' + str(cycle) + '周期 · ' + str(offset) + '天里程碑：服务器按账号状态智能适配奖励（积分 / 高级积分卡密 / 高级加成卡密 / 刮刮乐；刮刮乐每自然月最多6张）']
+    return []
+
 def get_consecutive_rewards(days):
-    rewards = []
-    base = days % 30
-    if base == 0 and days > 0:
-        cycle = days // 30
-        rewards.append('高级积分卡密 ×3 + 高级加成卡 ×2（第' + str(cycle) + '周期）')
-    elif base == 29:
-        cycle = (days // 30) + 1
-        rewards.append('高级积分卡密 ×3 + 高级加成卡 ×2（第' + str(cycle) + '周期）')
-    elif base == 14:
-        cycle = (days // 30) + 1
-        rewards.append('高级积分卡密 ×3（第' + str(cycle) + '周期）')
-    elif base == 6:
-        cycle = (days // 30) + 1
-        rewards.append('高级积分卡密 ×2（第' + str(cycle) + '周期）')
-    elif base == 4:
-        cycle = (days // 30) + 1
-        rewards.append('高级积分卡密 ×1（第' + str(cycle) + '周期）')
-    return rewards
+    return _attendance_reward_text(days, ATTENDANCE_CONSECUTIVE_MILESTONES)
 
 def get_total_rewards(days):
-    rewards = []
-    base = days % 30
-    if days >= 99 and base == 9:
-        cycle = (days // 30) + 1
-        rewards.append('38.0积分 + 高级加成卡 ×3（第' + str(cycle) + '周期）')
-    elif days >= 59 and base == 29:
-        cycle = (days // 30) + 1
-        rewards.append('20.0积分 + 高级加成卡 ×2（第' + str(cycle) + '周期）')
-    elif base == 0 and days > 0:
-        cycle = days // 30
-        rewards.append('8.8积分 + 高级加成卡 ×1（第' + str(cycle) + '周期）')
-    elif base == 28:
-        cycle = (days // 30) + 1
-        rewards.append('8.8积分 + 高级加成卡 ×1（第' + str(cycle) + '周期）')
-    elif base == 15:
-        cycle = (days // 30) + 1
-        rewards.append('3.0积分（第' + str(cycle) + '周期）')
-    elif base == 7:
-        cycle = (days // 30) + 1
-        rewards.append('1.8积分（第' + str(cycle) + '周期）')
-    elif base == 3:
-        cycle = (days // 30) + 1
-        rewards.append('1.0积分（第' + str(cycle) + '周期）')
-    return rewards
+    return _attendance_reward_text(days, ATTENDANCE_TOTAL_MILESTONES)
 
 def get_next_milestone(current, milestone_type):
-    if milestone_type == 'consecutive':
-        base = current % 30
-        milestones = [4, 6, 14, 29, 30]
-        for m in milestones:
-            if base < m:
-                return current + (m - base)
-        cycle = current // 30
-        next_target = (cycle + 1) * 30 + 4
-        return next_target
-    else:
-        base = current % 30
-        milestones = [3, 7, 15, 28, 30, 59, 99]
-        for m in milestones:
-            if base < m:
-                return current + (m - base)
-        cycle = current // 30
-        next_target = (cycle + 1) * 30 + 3
-        return next_target
+    ladder = ATTENDANCE_CONSECUTIVE_MILESTONES if milestone_type == 'consecutive' else ATTENDANCE_TOTAL_MILESTONES
+    cycle_index = max(0, current // ATTENDANCE_CYCLE_DAYS)
+    candidates = []
+    for offset in ladder:
+        for cycle in (cycle_index, cycle_index + 1, cycle_index + 2):
+            day = offset + cycle * ATTENDANCE_CYCLE_DAYS
+            if day > current:
+                candidates.append(day)
+    return min(candidates) if candidates else current + 1
 
 @app.route('/api/customer-service/news', methods=['GET'])
 @login_required
@@ -14218,9 +14336,17 @@ def exchange_points_to_gcoins_api():
     start_time = time.time()
     username = session['user']['username']
     data = request.get_json()
-    points_amount = float(data.get('points', 0))
-    if points_amount <= 0:
+    try:
+        points_amount = float(data.get('points', 0))
+    except (TypeError, ValueError):
         return jsonify({'error': '请输入有效的积分数量'}), 400
+    if not math.isfinite(points_amount) or points_amount <= 0:
+        return jsonify({'error': '请输入有效的积分数量'}), 400
+    if points_amount != int(points_amount):
+        return jsonify({'error': '积分数量必须为整数'}), 400
+    if points_amount > 100000000:
+        return jsonify({'error': '单次兑换积分数量过大'}), 400
+    points_amount = int(points_amount)
     success, message, gcoins = game.exchange_points_to_gcoins(users, save_users, username, points_amount)
     if not success:
         return jsonify({'error': message}), 400
@@ -14243,9 +14369,14 @@ def exchange_gcoins_to_points_api():
     start_time = time.time()
     username = session['user']['username']
     data = request.get_json()
-    gcoin_amount = int(data.get('gcoins', 0))
+    try:
+        gcoin_amount = int(data.get('gcoins', 0))
+    except (TypeError, ValueError):
+        return jsonify({'error': '请输入有效的G币数量'}), 400
     if gcoin_amount <= 0:
         return jsonify({'error': '请输入有效的G币数量'}), 400
+    if gcoin_amount > 100000000:
+        return jsonify({'error': '单次兑换G币数量过大'}), 400
     success, message, points = game.exchange_gcoins_to_points(users, save_users, username, gcoin_amount)
     if not success:
         return jsonify({'error': message}), 400
@@ -14336,6 +14467,7 @@ def game_stats_self_check():
     })
 
 @app.route('/api/game/play/<game_id>', methods=['POST'])
+@csrf_protect
 @login_required
 def play_game(game_id):
     start_time = time.time()
@@ -14680,8 +14812,13 @@ def get_achievements():
 @login_required
 def claim_achievement():
     username = session['user']['username']
-    data = request.get_json() or {}
-    achievement_id = data.get('achievement_id', '').strip()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': '参数错误'}), 400
+    achievement_id = data.get('achievement_id', '')
+    if not isinstance(achievement_id, str):
+        return jsonify({'error': '参数错误'}), 400
+    achievement_id = achievement_id.strip()
     if not achievement_id:
         return jsonify({'error': '缺少成就ID'}), 400
     gm = game.get_game_manager()
@@ -15521,6 +15658,10 @@ def download_logs():
 
 @app.after_request
 def log_request_info(response):
+    if request.path in ('/GAME/', '/GAME/index.html', '/GAME/dashboard.html', '/GAME/details.html', '/GAME/collection.html', '/GAME/membership.html', '/GAME/market.html'):
+        response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        response.headers['Pragma'] = 'no-cache'
+        response.headers['Expires'] = '0'
     try:
         ip = get_client_ip()
         if ip and ip != 'unknown':
@@ -15558,7 +15699,23 @@ def game_index():
 
 @app.route('/GAME/membership.html')
 def game_membership_page():
-    return send_from_directory('GAME', 'membership.html')
+    return redirect('/GAME/#/member')
+
+@app.route('/GAME/dashboard.html')
+def game_dashboard_page():
+    return redirect('/GAME/#/lobby')
+
+@app.route('/GAME/details.html')
+def game_details_page():
+    return redirect('/GAME/#/games')
+
+@app.route('/GAME/collection.html')
+def game_collection_page():
+    return redirect('/GAME/#/collection')
+
+@app.route('/GAME/market.html')
+def game_market_page():
+    return redirect('/GAME/#/wallet')
 
 @app.route('/GAME/<path:path>')
 def game_static(path):
